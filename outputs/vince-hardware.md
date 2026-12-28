@@ -19,8 +19,10 @@ v21 checks EL1 write translation against the intended PA for all 16 pages before
 
 **v21 hardware result** ? The owner saw white, orange, blue, green, then magenta on the physical phone. This confirms a translated framebuffer and a subsequent GetTime or GetVariable call. We cannot tell which one from magenta. Windows kernel startup and Setup on the phone are unconfirmed.
 
-## v22 ? Windows boot logo on Vince
+## v22 - Windows PE reaches Setup on Vince
 
 Fastboot accepted the temporary RAM image. The owner reported the Windows logo followed by diagnostic text alongside a spinner on the handset. The EFI diagnostics write to the shared framebuffer and may remain until Windows redraws that region. The firmware now registers a memory device path for the linear GOP handle, matching the working virtual board. The virtual runtime indicators separate GetVariable (magenta, fifth), GetTime (yellow, sixth) and ResetSystem (red, seventh). These changes were tested together, so the specific cause of the new logo has not been isolated.
 
-The separate QEMU v22 overlay showed the magenta GetVariable marker and reached the Windows Setup language dialog. The physical logo alone does not establish that the kernel or Setup is running on Vince.
+The spinner eventually gave way to a blue-purple background and the Windows Setup language dialog. A photo of the physical handset clearly shows the three selection fields and Next button. This confirms that Windows PE reached graphical user space on the Snapdragon 625. The elapsed time was not measured. The separate QEMU test reached the same screen.
+
+The bootloader read the PE volume from eMMC. Whether Windows itself can access eMMC or accept touch or USB input remains untested. No full installation was attempted.

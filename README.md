@@ -2,7 +2,7 @@
 
 Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed on a 4 GB / 64 GB handset by uniqueplayer9102.
 
-**v22 displayed the Windows logo on the phone.** The previous build reached Windows Boot Manager, read the staged PE media from eMMC, completed EFI runtime relocation and received a subsequent GetTime or GetVariable call. Kernel startup and Windows Setup on the phone are still unconfirmed. Windows Setup was observed in QEMU only.
+**v22 booted ARM64 Windows PE on the physical Redmi 5 Plus.** Windows Setup displayed the language, regional format and keyboard selectors. This confirms kernel and user-space startup on Vince. Touch, USB input and Windows access to internal storage remain unverified. The test used a temporary U-Boot image and staged PE media. No full Windows installation was performed.
 
 ## Hardware results
 
@@ -16,7 +16,7 @@ Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed o
 | v19 | RGB0 switched from packed BGR to 1080 ? 2160 XRGB8888 at 0x90800000, 4320 bytes per row. |
 | v20 | The diagnostic itself stalled in QEMU on a physical framebuffer write. Avoid this build. |
 | v21 | Translation checks and a virtual framebuffer address let the runtime markers progress through magenta. |
-| v22 | Added an EFI memory device path to the linear graphics handle. The owner saw the Windows boot logo and spinner alongside the EFI diagnostics on Vince. |
+| v22 | Added a linear GOP memory device path. The boot logo and spinner were followed by the Windows Setup language dialog on the handset. |
 
 On v22 the first four positions are unchanged. Magenta in position five indicates GetVariable, yellow in six indicates GetTime and red in seven indicates ResetSystem. Windows can repaint the whole screen.
 
