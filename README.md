@@ -17,6 +17,8 @@ Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed o
 | v20 | The diagnostic itself stalled in QEMU on a physical framebuffer write. Avoid this build. |
 | v21 | Translation checks and a virtual framebuffer address let the runtime markers progress through magenta. |
 | v22 | Added a linear GOP memory device path. The boot logo and spinner were followed by the Windows Setup language dialog on the handset. |
+| v23 | Single-finger drawing worked in U-Boot on the Synaptics panel. |
+| v24 | [WinPE pointer bridge](touch/windows/README.md) polled a simulated release in QEMU. Physical Windows input awaits confirmation. |
 
 On v22 the first four positions are unchanged. Magenta in position five indicates GetVariable, yellow in six indicates GetTime and red in seven indicates ResetSystem. Windows can repaint the whole screen.
 
