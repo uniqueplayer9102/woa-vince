@@ -1,0 +1,169 @@
+--- a/lib/efi_loader/efi_runtime.c
++++ b/lib/efi_loader/efi_runtime.c
+@@ -93,6 +93,76 @@
+ 	long addend;
+ };
+ 
++/* A single 64 KiB runtime MMIO window into Vince's XRGB scanout.
++ * First complete row in the window is y=971, byte offset 416. */
++#define VINCE_STRIP 0x91400000UL
++static __efi_runtime_data ulong vince_virtual_strip;
++static bool vince_strip_enabled;
++
++void vince_strip_init(void);
++void vince_strip_init(void)
++{
++	vince_strip_enabled = efi_add_memory_map(VINCE_STRIP, 65536,
++						 EFI_MMAP_IO) == EFI_SUCCESS;
++}
++
++/* Windows can replace the identity mappings before calling EFI. Check
++ * every page of the strip for writable translation to the intended PA. */
++static __efi_runtime noinline bool vince_accessible(ulong base)
++{
++	ulong saved, par, sctlr;
++	if (!base || (base & 4095))
++		return false;
++	asm volatile("mrs %0, CurrentEL" : "=r"(par));
++	if (par != 4)
++		return false;
++	asm volatile("mrs %0, sctlr_el1" : "=r"(sctlr));
++	if (!(sctlr & 1))
++		return base == VINCE_STRIP;
++	asm volatile("mrs %0, par_el1" : "=r"(saved));
++	for (ulong off = 0; off < 65536; off += 4096) {
++		asm volatile("at s1e1w, %1; isb; mrs %0, par_el1"
++			     : "=r"(par) : "r"(base + off) : "memory");
++		if ((par & 0xfffffffff001UL) != VINCE_STRIP + off) {
++			asm volatile("msr par_el1, %0" :: "r"(saved));
++			return false;
++		}
++	}
++	asm volatile("msr par_el1, %0" :: "r"(saved));
++	return true;
++}
++
++static __efi_runtime noinline void
++vince_bar(ulong base, unsigned int slot, u32 color)
++{
++	if (slot > 6 || !vince_accessible(base))
++		return;
++	for (unsigned int y = 0; y < 14; y++) {
++		volatile u32 *p = (volatile u32 *)(base + 416 + y * 4320);
++		for (unsigned int x = 0; x < 132; x++)
++			p[12 + slot * 154 + x] = color;
++	}
++	asm volatile("dsb sy" ::: "memory");
++}
++
++void vince_strip_ready(void);
++void vince_strip_ready(void)
++{
++	if (vince_strip_enabled)
++		vince_bar(VINCE_STRIP, 0, 0xffffff);
++}
++
++void __efi_runtime vince_runtime_call(unsigned int slot);
++void __efi_runtime vince_runtime_call(unsigned int slot)
++{
++	/* GetVariable, GetTime and ResetSystem have distinct columns.
++	 * Use immediates so no external palette is needed at runtime. */
++	u32 color = slot == 4 ? 0xff60ff : slot == 5 ? 0xffff00 : 0xff4040;
++
++	if (vince_virtual_strip)
++		vince_bar(vince_virtual_strip, slot, color);
++}
++
+ static __efi_runtime_data struct efi_mem_desc *efi_virtmap;
+ static __efi_runtime_data efi_uintn_t efi_descriptor_count;
+ static __efi_runtime_data efi_uintn_t efi_descriptor_size;
+@@ -445,6 +515,7 @@
+ 			efi_status_t reset_status,
+ 			unsigned long data_size, void *reset_data)
+ {
++	vince_runtime_call(6);
+ 	return;
+ }
+ 
+@@ -476,6 +547,7 @@
+ 			struct efi_time *time,
+ 			struct efi_time_cap *capabilities)
+ {
++	vince_runtime_call(5);
+ 	return EFI_UNSUPPORTED;
+ }
+ 
+@@ -819,6 +891,10 @@
+ 	int rt_code_sections = 0;
+ 	struct efi_event *event;
+ 
++	ulong strip = vince_strip_enabled ? VINCE_STRIP : 0;
++	ulong mapped_strip = 0;
++
++	vince_bar(strip, 1, 0xffbf00);
+ 	EFI_ENTRY("%zx %zx %x %p", memory_map_size, descriptor_size,
+ 		  descriptor_version, virtmap);
+ 
+@@ -847,6 +923,10 @@
+ 		struct efi_mem_desc *map = (void*)virtmap +
+ 					   (descriptor_size * i);
+ 
++		if (strip && map->type == EFI_MMAP_IO && map->virtual_start &&
++		    map->physical_start <= strip &&
++		    ((strip - map->physical_start) >> EFI_PAGE_SHIFT) < map->num_pages)
++			mapped_strip = map->virtual_start + (strip - map->physical_start);
+ 		if (map->type == EFI_RUNTIME_SERVICES_CODE)
+ 			rt_code_sections++;
+ 	}
+@@ -859,6 +939,11 @@
+ 		goto out;
+ 	}
+ 
++	if (!vince_accessible(strip) && vince_accessible(mapped_strip)) {
++		strip = mapped_strip;
++		vince_bar(strip, 1, 0xffbf00);
++	}
++	vince_bar(strip, 2, mapped_strip ? 0x00ffff : 0xff0000);
+ 	/* Notify EVT_SIGNAL_VIRTUAL_ADDRESS_CHANGE */
+ 	list_for_each_entry(event, &efi_events, link) {
+ 		if (event->notify_function)
+@@ -909,6 +994,8 @@
+ 
+ 			efi_relocate_runtime_table(new_offset);
+ 			efi_runtime_relocate(new_offset, map);
++			vince_virtual_strip = mapped_strip;
++			vince_bar(strip, 3, 0x00ff00);
+ 			ret = EFI_SUCCESS;
+ 			goto out;
+ 		}
+--- a/lib/efi_loader/efi_var_common.c
++++ b/lib/efi_loader/efi_var_common.c
+@@ -178,6 +178,8 @@
+ {
+ 	efi_status_t ret;
+ 
++	extern void vince_runtime_call(unsigned int);
++	vince_runtime_call(4);
+ 	ret = efi_get_variable_mem(variable_name, guid, attributes, data_size,
+ 				   data, NULL, EFI_VARIABLE_RUNTIME_ACCESS);
+ 
+--- a/lib/efi_loader/efi_boottime.c
++++ b/lib/efi_loader/efi_boottime.c
+@@ -2207,6 +2207,7 @@
+ 	}
+ 
+ 	printf("\nWindows ExitBootServices accepted\n");
++	extern void vince_strip_ready(void); vince_strip_ready();
+ 	/* Stop all timer related activities */
+ 	timers_enabled = false;
+ 
+--- a/lib/efi_loader/efi_gop.c
++++ b/lib/efi_loader/efi_gop.c
+@@ -180,6 +180,7 @@
+ 	obj->info.width = VINCE_WIDTH;
+ 	obj->info.height = VINCE_HEIGHT;
+ 	obj->mode.fb_base = (uintptr_t)VINCE_FB;
++	extern void vince_strip_init(void); vince_strip_init();
+ 	obj->mode.fb_size = VINCE_FB_SIZE;
+ 	obj->info.pixel_format = EFI_GOT_BGRA8;
+ 	obj->info.pixels_per_scanline = VINCE_WIDTH;

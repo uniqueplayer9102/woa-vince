@@ -2,7 +2,7 @@
 
 Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed on a 4 GB / 64 GB handset by uniqueplayer9102.
 
-**v21 on the phone** reached Windows Boot Manager, read the staged PE media from eMMC, completed EFI runtime relocation and received a subsequent GetTime or GetVariable call. Kernel startup and Windows Setup on the phone are still unconfirmed. Windows Setup was observed in QEMU only.
+**v22 displayed the Windows logo on the phone.** The previous build reached Windows Boot Manager, read the staged PE media from eMMC, completed EFI runtime relocation and received a subsequent GetTime or GetVariable call. Kernel startup and Windows Setup on the phone are still unconfirmed. Windows Setup was observed in QEMU only.
 
 ## Hardware results
 
@@ -16,12 +16,15 @@ Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed o
 | v19 | RGB0 switched from packed BGR to 1080 ? 2160 XRGB8888 at 0x90800000, 4320 bytes per row. |
 | v20 | The diagnostic itself stalled in QEMU on a physical framebuffer write. Avoid this build. |
 | v21 | Translation checks and a virtual framebuffer address let the runtime markers progress through magenta. |
+| v22 | Added an EFI memory device path to the linear graphics handle. The owner saw the Windows logo on Vince. |
+
+On v22 the first four positions are unchanged. Magenta in position five indicates GetVariable, yellow in six indicates GetTime and red in seven indicates ResetSystem. Windows can repaint the whole screen.
 
 The v21 bars from left to right mean white for accepted exit, amber for SetVirtualAddressMap, cyan for an available translated strip, green for relocation and magenta for a later runtime call. A red third bar indicates a missing mapping. A red sixth bar indicates ResetSystem. A missing bar alone cannot establish a hang.
 
 See the [hardware log](outputs/vince-hardware.md), [memory reservations](outputs/vince-next.md) and [original image hashes](docs/hardware-images.sha256). The older notes record the state at each milestone and refer to the original local workspace.
 
-## Build v21
+## Build v22
 
 Use Linux or WSL with Git, GNU Make, AArch64 GCC and binutils, host GCC, bison, flex, OpenSSL development headers, device-tree-compiler, Python 3 and the usual U-Boot build dependencies. Run from the repository root. Each outputs/*.patch is a complete alternative against the pinned upstream revision. Apply only one to a clean tree.
 
@@ -30,11 +33,11 @@ export CROSS_COMPILE=aarch64-linux-gnu-
 mkdir -p build
 git clone --depth 1 --branch v2025.10 https://github.com/u-boot/u-boot.git build/uboot
 test "$(git -C build/uboot rev-parse HEAD)" = e50b1e8715011def8aff1588081a2649a2c6cd47 || exit 1
-git -C build/uboot apply "$PWD/outputs/vince-emmc-v21.patch"
+git -C build/uboot apply "$PWD/outputs/vince-emmc-v22.patch"
 make -C build/uboot vince_efi_defconfig
 make -C build/uboot -j8
 (cd build/uboot && bash mkprobe)
-python3 tools/pack.py build/uboot/probe.bin /path/to/stock-appended.dtb build/vince-v21.img
+python3 tools/pack.py build/uboot/probe.bin /path/to/stock-appended.dtb build/vince-v22.img
 ~~~
 
 Supply the [Vince stock DTB](https://github.com/rebopawl-official/ios-rebivincek/blob/208510810f6a7f17fa2686403b513e19fa008f63/vince/prebuilt/stock-appended.dtb) separately. The packer checks SHA-256 and refuses to overwrite a file. Build timestamps and compressor versions can change image hashes. The archived outputs/pack-* scripts used a local reference image. The new packer requires no XNU binary.
@@ -47,7 +50,7 @@ The hardware test requires a separately staged 640 MiB FAT32 volume at userdata 
 
 - Run `bash tools/test.sh` for C fixtures, relocated ACPI checksums and positive and negative synthetic UDF tests. Expected invalid-media errors precede the final success message. Fixtures model selected paths, not the complete SoC.
 - [Stage your own licensed Windows ARM64 media](outputs/winpe.md) with outputs/prepare-winpe.py. The recorded hashes describe the specific LTSC 2021 test media. Set STAGE to the absolute directory containing media/ and pe640.fat. Run `bash tools/check-fat.sh` to compare key files. For recovery checks use adb on PATH and set ANDROID_SERIAL to the target.
-- [QEMU instructions](outputs/winpe-qemu.md) use outputs/winpe-qemu.patch in a separate checkout. Copy outputs/mbr.bin into that tree. Optionally apply tools/qemu/runtime-v21.patch **after** the QEMU patch and before compiling. The alternative v20 overlay reproduces the diagnostic fault. The synthetic 512-byte MBR describes the virtual FAT partition. See [emulator process evidence](outputs/setup-evidence.txt).
+- [QEMU instructions](outputs/winpe-qemu.md) use outputs/winpe-qemu.patch in a separate checkout. Copy outputs/mbr.bin into that tree. Optionally apply tools/qemu/runtime-v22.patch **after** the QEMU patch and before compiling. The alternative v20 overlay reproduces the diagnostic fault. The synthetic 512-byte MBR describes the virtual FAT partition. See [emulator process evidence](outputs/setup-evidence.txt).
 - [Earlier XNU experiment](work/pack.py) preserves the local packaging and validation procedure. It depends on separately supplied files from ios-rebivincek and an external kernel archive. It is independent of the Windows port.
 
 ## References

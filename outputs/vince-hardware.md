@@ -18,3 +18,9 @@ v20 reached line 7 and white only. QEMU with virtualization on reproduced a stal
 v21 checks EL1 write translation against the intended PA for all 16 pages before drawing and switches to the virtual address supplied by the loader when needed. QEMU reached amber, cyan and green by the first sample and pink by the third. The phone build uses 0x90c00000 instead of the emulator address. Fastboot accepted the RAM boot of SHA256 c0ed867cef343904537b13a446dfa8af4ef2e723b83820d06961c061191f3867. Hardware observations pending. A missing bar can also mean no writable mapping or a redraw.
 
 **v21 hardware result** ? The owner saw white, orange, blue, green, then magenta on the physical phone. This confirms a translated framebuffer and a subsequent GetTime or GetVariable call. We cannot tell which one from magenta. Windows kernel startup and Setup on the phone are unconfirmed.
+
+## v22 ? Windows boot logo on Vince
+
+Fastboot accepted the temporary RAM image. The owner reported the Windows logo on the handset. The firmware now registers a memory device path for the linear GOP handle, matching the working virtual board. The virtual runtime indicators separate GetVariable (magenta, fifth), GetTime (yellow, sixth) and ResetSystem (red, seventh). These changes were tested together, so the specific cause of the new logo has not been isolated.
+
+The separate QEMU v22 overlay showed the magenta GetVariable marker and reached the Windows Setup language dialog. The physical logo alone does not establish that the kernel or Setup is running on Vince.
