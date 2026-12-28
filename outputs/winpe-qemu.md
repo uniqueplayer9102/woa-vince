@@ -17,7 +17,7 @@ Run from the Windows project directory under WSL. The script uses QEMU 10.2.1 wi
     cd "$STAGE"
     cat evidence.txt
 
-For a fresh build, apply winpe-qemu.patch to clean U-Boot e50b1e8715011def8aff1588081a2649a2c6cd47 and copy outputs/mbr.bin into the build directory. The existing /var/tmp/vince-peq already includes the patch. To use the supplied binary instead, copy winpe-qemu.bin as u-boot.bin alongside mbr.bin in a separate directory and run the script from there.
+For a fresh build, apply winpe-qemu.patch to clean U-Boot e50b1e8715011def8aff1588081a2649a2c6cd47 and copy outputs/mbr.bin into the build directory. The existing /var/tmp/vince-peq already includes the patch. Build the emulator binary from source. Set STAGE to the absolute directory containing pe640.fat before running the script.
 
 ## Media
 
