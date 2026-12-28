@@ -1,0 +1,12 @@
+--- a/lib/efi_loader/efi_runtime.c
++++ b/lib/efi_loader/efi_runtime.c
+@@ -1105,7 +1105,7 @@
+ 	++touch_calls;
+ 	if (touch_calls < 4 || !(touch_calls % 64))
+ 		vince_bar(vince_virtual_strip, 6, touch_calls >= 64 ? 0x00ff80 : 0xff8000);
+-	*status = 0;
++	*status = touch_calls >= 512 && touch_calls < 518;
+ 	*x = 540;
+-	*y = 1080;
++	*y = 2040;
+ }

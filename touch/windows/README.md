@@ -1,6 +1,6 @@
 # v26 WinPE single-pointer test
 
-The ARM64 helper reads the VinceTouch EFI variable every 16 ms and sends absolute mouse movement, press and release events through SendInput. It requires SeSystemEnvironmentPrivilege. It provides no HID device or multitouch. The firmware patch includes the runtime QUP3 reader for the tested Synaptics panel.
+The ARM64 helper polls the VinceTouch EFI variable using adjustable timing and sends absolute mouse movement, press and release events through SendInput. It requires SeSystemEnvironmentPrivilege. It provides no HID device or multitouch. The firmware patch includes the runtime QUP3 reader for the tested Synaptics panel.
 
 Start with a clean U-Boot checkout as in the main README. Substitute these steps for the v22 patch command. Use clang-21, lld-link-21 and wimlib-imagex on Linux. Supply the original LTSC 2021 ARM64 Setup WIM with boot index 2. Choose a fresh staging directory.
 

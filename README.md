@@ -2,7 +2,9 @@
 
 Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed on a 4 GB / 64 GB handset by uniqueplayer9102.
 
-**v25 runs ARM64 Windows PE with working single-touch input on the physical Redmi 5 Plus.** The [WinPE helper](touch/windows/README.md) turns one finger into mouse input in Windows Setup. Multitouch, USB input and native Windows access to internal storage remain unverified. The test used a temporary U-Boot image and staged PE media. No full Windows installation was performed.
+**v26 boots Windows 10 ARM64 PE on the Redmi 5 Plus with single-touch input and eight active logical processors reported by Windows.** The [WinPE helper](touch/windows/README.md) turns one finger into mouse input in Setup. Dragging feels slightly sluggish. Multitouch, USB input and native Windows access to internal storage remain unverified. This is a temporary firmware boot into Windows PE. No full Windows installation was performed.
+
+Start with the [v26 handoff and test results](AGENTS.md) for current builds, emulator tests, rollback and the next performance investigation.
 
 ## Hardware results
 
@@ -20,7 +22,7 @@ Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed o
 | v23 | Single-finger drawing worked in U-Boot on the Synaptics panel. |
 | v24 | [WinPE pointer bridge](touch/windows/README.md) polled a simulated release in QEMU. On the handset the diagnostic strip tracked presses and releases while Setup displayed its startup message. |
 | v25 | Starting `X:\setup.exe` restored the language dialog in QEMU. Single-finger input worked in Windows Setup on the handset. |
-| v26 | Experimental aligned eMMC FIFO reads and a [performance panel](touch/windows/README.md) with adjustable touch timing. QEMU verified Setup, dragging and switching modes. |
+| v26 | Booted on Vince with aligned eMMC FIFO reads and the [performance panel](touch/windows/README.md). Windows reported 8 active CPUs, 2% busy and 635 MiB available in one sample. QEMU verified dragging and switching modes. |
 
 On v22 the first four positions are unchanged. Magenta in position five indicates GetVariable, yellow in six indicates GetTime and red in seven indicates ResetSystem. Windows can repaint the whole screen.
 
