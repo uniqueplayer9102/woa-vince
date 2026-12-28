@@ -1,0 +1,1378 @@
+diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
+index 625d2e99..3780e048 100644
+--- a/arch/arm/Kconfig
++++ b/arch/arm/Kconfig
+@@ -1086,6 +1086,7 @@ config ARCH_OWL
+ 	imply CMD_DM
+ 
+ config ARCH_QEMU
++	select BLK
+ 	bool "QEMU Virtual Platform"
+ 	select DM
+ 	select DM_SERIAL
+@@ -1095,7 +1096,6 @@ config ARCH_QEMU
+ 	imply DM_RNG
+ 	imply DM_RTC
+ 	imply RTC_PL031
+-	imply OF_HAS_PRIOR_STAGE if !TARGET_QEMU_ARM_SBSA
+ 	imply VIDEO
+ 	imply VIDEO_BOCHS
+ 	imply SYS_WHITE_ON_BLACK
+diff --git a/arch/arm/dts/vince-efi.dts b/arch/arm/dts/vince-efi.dts
+new file mode 100644
+index 00000000..e9380d87
+--- /dev/null
++++ b/arch/arm/dts/vince-efi.dts
+@@ -0,0 +1,10 @@
++/dts-v1/;
++/ {
++  model = "Xiaomi Redmi 5 Plus - Vince EFI diagnostic";
++  compatible = "xiaomi,vince";
++  #address-cells = <2>;
++  #size-cells = <2>;
++  chosen { stdout-path = &screen; };
++  screen: console { compatible = "vince,splash-console"; bootph-all; };
++  memory@40000000 { device_type = "memory"; reg = <0 0x40000000 0 0x20000000>; };
++};
+diff --git a/board/emulation/qemu-arm/Kconfig b/board/emulation/qemu-arm/Kconfig
+index 80ab9d8e..c69fc9ad 100644
+--- a/board/emulation/qemu-arm/Kconfig
++++ b/board/emulation/qemu-arm/Kconfig
+@@ -8,10 +8,6 @@ config BOARD_SPECIFIC_OPTIONS # dummy
+ 	select HAS_CUSTOM_SYS_INIT_SP_ADDR
+ 	select QFW if ACPI
+ 	select QFW_MMIO if CMD_QFW
+-	imply VIRTIO_MMIO
+-	imply VIRTIO_PCI
+-	imply VIRTIO_NET
+-	imply VIRTIO_BLK
+ 
+ config PRE_CON_BUF_ADDR
+ 	hex
+diff --git a/board/emulation/qemu-arm/Makefile b/board/emulation/qemu-arm/Makefile
+index a22d1237..17341724 100644
+--- a/board/emulation/qemu-arm/Makefile
++++ b/board/emulation/qemu-arm/Makefile
+@@ -1,3 +1,4 @@
+ # SPDX-License-Identifier: GPL-2.0+
+ 
+ obj-y	+= qemu-arm.o
++obj-y += vince-read.o
+diff --git a/board/emulation/qemu-arm/qemu-arm.c b/board/emulation/qemu-arm/qemu-arm.c
+index 38f0ec5f..7318ea9f 100644
+--- a/board/emulation/qemu-arm/qemu-arm.c
++++ b/board/emulation/qemu-arm/qemu-arm.c
+@@ -1,204 +1,81 @@
+ // SPDX-License-Identifier: GPL-2.0+
+-/*
+- * Copyright (c) 2017 Tuomas Tynkkynen
+- */
+-
+ #include <config.h>
+ #include <cpu_func.h>
+ #include <dm.h>
+-#include <efi.h>
+-#include <efi_loader.h>
+-#include <fdtdec.h>
+ #include <init.h>
+-#include <log.h>
+-#include <usb.h>
+-#include <virtio_types.h>
+-#include <virtio.h>
+-
+-#include <linux/kernel.h>
+-#include <linux/sizes.h>
+-
+-/* GUIDs for capsule updatable firmware images */
+-#define QEMU_ARM_UBOOT_IMAGE_GUID \
+-	EFI_GUID(0xf885b085, 0x99f8, 0x45af, 0x84, 0x7d, \
+-		 0xd5, 0x14, 0x10, 0x7a, 0x4a, 0x2c)
+-
+-#define QEMU_ARM64_UBOOT_IMAGE_GUID \
+-	EFI_GUID(0x058b7d83, 0x50d5, 0x4c47, 0xa1, 0x95, \
+-		 0x60, 0xd8, 0x6a, 0xd3, 0x41, 0xc4)
+-
+-#ifdef CONFIG_ARM64
++#include <serial.h>
+ #include <asm/armv8/mmu.h>
++#include <video_font_8x16.h>
+ 
+-#if IS_ENABLED(CONFIG_EFI_HAVE_CAPSULE_SUPPORT)
+-struct efi_fw_image fw_images[] = {
+-#if defined(CONFIG_TARGET_QEMU_ARM_32BIT)
+-	{
+-		.image_type_id = QEMU_ARM_UBOOT_IMAGE_GUID,
+-		.fw_name = u"Qemu-Arm-UBOOT",
+-		.image_index = 1,
+-	},
+-#elif defined(CONFIG_TARGET_QEMU_ARM_64BIT)
+-	{
+-		.image_type_id = QEMU_ARM64_UBOOT_IMAGE_GUID,
+-		.fw_name = u"Qemu-Arm-UBOOT",
+-		.image_index = 1,
+-	},
++static struct mm_region regions[] = {
++#ifdef VINCE_FIXTURE
++ { .virt=0xa0000000, .phys=0xa0000000, .size=0x28000000, .attrs=PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_INNER_SHARE },
+ #endif
++ { .virt=0x01800000, .phys=0x01800000, .size=0x200000, .attrs=PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) | PTE_BLOCK_PXN | PTE_BLOCK_UXN },
++ { .virt=0x07800000, .phys=0x07800000, .size=0x200000, .attrs=PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) | PTE_BLOCK_PXN | PTE_BLOCK_UXN },
++ { .virt=0x40000000, .phys=0x40000000, .size=0x20400000,
++   .attrs=PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_INNER_SHARE },
++ { .virt=0x90000000, .phys=0x90000000, .size=0x800000,
++   .attrs=PTE_BLOCK_MEMTYPE(MT_NORMAL_NC) | PTE_BLOCK_NON_SHARE | PTE_BLOCK_PXN | PTE_BLOCK_UXN },
++ {0}
+ };
+-
+-struct efi_capsule_update_info update_info = {
+-	.num_images = ARRAY_SIZE(fw_images),
+-	.images = fw_images,
+-};
+-
+-#endif /* EFI_HAVE_CAPSULE_SUPPORT */
+-
+-static struct mm_region qemu_arm64_mem_map[] = {
+-	{
+-		/* Flash */
+-		.virt = 0x00000000UL,
+-		.phys = 0x00000000UL,
+-		.size = 0x08000000UL,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
+-			 PTE_BLOCK_INNER_SHARE
+-	}, {
+-		/* Lowmem peripherals */
+-		.virt = 0x08000000UL,
+-		.phys = 0x08000000UL,
+-		.size = 0x38000000,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+-			 PTE_BLOCK_NON_SHARE |
+-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
+-	}, {
+-		/* RAM */
+-		.virt = 0x40000000UL,
+-		.phys = 0x40000000UL,
+-		.size = 255UL * SZ_1G,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
+-			 PTE_BLOCK_INNER_SHARE
+-	}, {
+-		/* Highmem PCI-E ECAM memory area */
+-		.virt = 0x4010000000ULL,
+-		.phys = 0x4010000000ULL,
+-		.size = 0x10000000,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+-			 PTE_BLOCK_NON_SHARE |
+-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
+-	}, {
+-		/* Highmem PCI-E MMIO memory area */
+-		.virt = 0x8000000000ULL,
+-		.phys = 0x8000000000ULL,
+-		.size = 0x8000000000ULL,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+-			 PTE_BLOCK_NON_SHARE |
+-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
+-	}, {
+-		/* List terminator */
+-		0,
+-	}
+-};
+-
+-struct mm_region *mem_map = qemu_arm64_mem_map;
+-#endif
+-
+-int board_late_init(void)
+-{
+-	/*
+-	 * Make sure virtio bus is enumerated so that peripherals
+-	 * on the virtio bus can be discovered by their drivers
+-	 */
+-	virtio_init();
+-
+-	/* start usb so that usb keyboard can be used as input device */
+-	if (CONFIG_IS_ENABLED(USB_KEYBOARD))
+-		usb_init();
+-
+-	return 0;
+-}
+-
+-int dram_init(void)
+-{
+-	if (fdtdec_setup_mem_size_base() != 0)
+-		return -EINVAL;
+-
+-	/*
+-	 * When LPAE is enabled (ARMv7),
+-	 * 1:1 mapping is created using 2 MB blocks.
+-	 *
+-	 * In case amount of memory provided to QEMU
+-	 * is not multiple of 2 MB, round down the amount
+-	 * of available memory to avoid hang during MMU
+-	 * initialization.
+-	 */
+-	if (CONFIG_IS_ENABLED(ARMV7_LPAE))
+-		gd->ram_size -= (gd->ram_size % 0x200000);
+-
+-	return 0;
+-}
+-
+-int dram_init_banksize(void)
+-{
+-	fdtdec_setup_memory_banksize();
+-
+-	return 0;
+-}
+-
+-int board_fdt_blob_setup(void **fdtp)
+-{
+-	/* QEMU loads a generated DTB for us at the start of RAM. */
+-	*fdtp = (void *)CFG_SYS_SDRAM_BASE;
+-
+-	return 0;
+-}
+-
+-void enable_caches(void)
+-{
+-	 icache_enable();
+-	 dcache_enable();
+-}
+-
+-#ifdef CONFIG_ARM64
+-#define __W	"w"
+-#else
+-#define __W
+-#endif
+-
+-u8 flash_read8(void *addr)
+-{
+-	u8 ret;
+-
+-	asm("ldrb %" __W "0, %1" : "=r"(ret) : "m"(*(u8 *)addr));
+-	return ret;
+-}
+-
+-u16 flash_read16(void *addr)
++struct mm_region *mem_map=regions;
++int dram_init(void) { gd->ram_size=0x20000000; return 0; }
++int board_late_init(void) { return 0; }
++void reset_cpu(void) { for (;;) asm volatile("wfe"); }
++void enable_caches(void) { icache_enable(); dcache_enable(); }
++
++/* LK retains a 1080 x 2160 packed BGR splash on Vince. Keep cursor in
++ * the reserved buffer beyond scanout so relocation preserves position. */
++#define FB ((volatile u8 *)0x90001000UL)
++#define CUR ((volatile u32 *)0x90700000UL)
++static int start_console(struct udevice *dev)
+ {
+-	u16 ret;
+-
+-	asm("ldrh %" __W "0, %1" : "=r"(ret) : "m"(*(u16 *)addr));
+-	return ret;
++ if (!(gd->flags & GD_FLG_RELOC)) {
++  memset((void *)FB, 0, 3240*2160);
++  CUR[0]=CUR[1]=CUR[2]=0;
++ }
++ return 0;
+ }
+-
+-u32 flash_read32(void *addr)
+-{
+-	u32 ret;
+-
+-	asm("ldr %" __W "0, %1" : "=r"(ret) : "m"(*(u32 *)addr));
+-	return ret;
+-}
+-
+-void flash_write8(u8 value, void *addr)
+-{
+-	asm("strb %" __W "1, %0" : "=m"(*(u8 *)addr) : "r"(value));
+-}
+-
+-void flash_write16(u16 value, void *addr)
+-{
+-	asm("strh %" __W "1, %0" : "=m"(*(u16 *)addr) : "r"(value));
+-}
+-
+-void flash_write32(u32 value, void *addr)
++static int put(struct udevice *dev, const char c)
+ {
+-	asm("str %" __W "1, %0" : "=m"(*(u32 *)addr) : "r"(value));
++ unsigned int x=CUR[0], y=CUR[1];
++ if (c==27) { CUR[2]=1; CUR[3]=CUR[4]=0; return 0; }
++ if (CUR[2]) {
++  if (CUR[2]==1) { CUR[2]=(c=='[')?2:0; return 0; }
++  if (c>='0' && c<='9') {
++   unsigned n=CUR[2]+1;
++   CUR[n]=(CUR[n]*10+c-'0')%10000;
++  } else if (c==';') CUR[2]=3;
++  else if (c>=64) {
++   if (c=='H' || c=='f') {
++    CUR[0]=CUR[4] ? (CUR[4]-1)%80 : 0;
++    CUR[1]=CUR[3] ? (CUR[3]-1)%66 : 0;
++   } else if (c=='J' && CUR[3]==2) memset((void *)FB,0,3240*2160);
++   CUR[2]=0;
++  }
++  return 0;
++ }
++ if (c=='\r') x=0;
++ else if (c=='\n') { x=0; y++; }
++ else if ((u8)c>=32) {
++  for (int j=0;j<16;j++) {
++   u8 row=video_fontdata_8x16[(u8)c*16+j];
++   volatile u8 *p=FB+(16+y*16+j)*3240+(20+x*8)*3;
++   for(int i=0;i<8;i++) {
++    int on=row & (128>>(i));
++    *p++=on?255:0; *p++=on?245:0; *p++=on?175:0;
++   }
++  }
++  if (++x>=80) { x=0; y++; }
++ }
++ CUR[0]=x; CUR[1]=y%66;
++ return 0;
+ }
++static int get(struct udevice *d) { return -EAGAIN; }
++static int pending(struct udevice *d, bool input) { return 0; }
++static int baud(struct udevice *d, int b) { return 0; }
++static const struct dm_serial_ops ops={.putc=put,.getc=get,.pending=pending,.setbrg=baud};
++static const struct udevice_id ids[]={ {.compatible="vince,splash-console"},{} };
++U_BOOT_DRIVER(vince_serial)={.name="vince_serial",.id=UCLASS_SERIAL,.of_match=ids,
++ .probe=start_console,.ops=&ops,.flags=DM_FLAG_PRE_RELOC};
+diff --git a/board/emulation/qemu-arm/qemu-arm.env b/board/emulation/qemu-arm/qemu-arm.env
+index fb4adef2..3657125d 100644
+--- a/board/emulation/qemu-arm/qemu-arm.env
++++ b/board/emulation/qemu-arm/qemu-arm.env
+@@ -7,7 +7,6 @@ stdout=serial,vidconsole
+ stderr=serial,vidconsole
+ fdt_high=0xffffffff
+ initrd_high=0xffffffff
+-fdt_addr=0x40000000
+ scriptaddr=0x40200000
+ pxefile_addr_r=0x40300000
+ kernel_addr_r=0x40400000
+diff --git a/board/emulation/qemu-arm/vince-read.c b/board/emulation/qemu-arm/vince-read.c
+new file mode 100644
+index 00000000..89193921
+--- /dev/null
++++ b/board/emulation/qemu-arm/vince-read.c
+@@ -0,0 +1,427 @@
++// SPDX-License-Identifier: GPL-2.0+
++#include <command.h>
++#include <dm.h>
++#include <fs.h>
++#include <sdhci.h>
++#include <time.h>
++#include <linux/delay.h>
++#include <u-boot/sha256.h>
++
++#define HC ((u8 *)0x07824900UL)
++#define USER_START 27657232U
++extern int vince_attach(void);
++static unsigned reads;
++
++#ifndef VINCE_FIXTURE
++/* MSM8953 LK target_uninit switches SDCC1 away from SDHCI after CMD5.
++ * Follow msm8953-mainline v6.11.1-r0 sdhci_msm_probe: enable HC then
++ * set FF_CLK_SW_RST_DIS. Keep LK timing instead of resetting the DLL. */
++#define MCI_HC_MODE ((void *)0x07824078UL)
++static int restore_host_mode(void)
++{
++    u32 before = readl(MCI_HC_MODE);
++    u32 after;
++
++    if (before == ~0U)
++        return -EIO;
++    if (!(before & BIT(0))) {
++        writel(before | BIT(0), MCI_HC_MODE);
++        readl(MCI_HC_MODE);
++        udelay(1000);
++    }
++    after = readl(MCI_HC_MODE);
++    if (!(after & BIT(0)) || after == ~0U)
++        return -EIO;
++    if (!(after & BIT(13))) {
++        writel(after | BIT(13), MCI_HC_MODE);
++        after = readl(MCI_HC_MODE);
++    }
++    printf("MCI HC_MODE %08x -> %08x\n", before, after);
++    /* Vince reads back 1. Linux and LK request FF_CLK_SW_RST_DIS
++     * without requiring readback. Still require HC_MODE_EN. */
++    return after != ~0U && (after & BIT(0)) ? 0 : -EIO;
++}
++
++/* LK hands off a configured SDCC1. Enabling HC mode may clear bus
++ * power and card clock. Only replay the known 1.8 V Vince handoff. */
++#define PWR_BASE ((u8 *)0x07824000UL)
++static int service_power(void)
++{
++    u32 pending = readl(PWR_BASE + 0xdc) & 15;
++    u32 ack = 0;
++    if (!pending)
++        return 0;
++    if ((pending & 3) == 3 || (pending & 12) == 12)
++        return -EIO;
++    if (pending & 3)
++        ack |= BIT(0);
++    if (pending & 12)
++        ack |= BIT(2);
++    for (int i=0; i<10; i++) {
++        writel(pending, PWR_BASE + 0xe4);
++        udelay(10);
++        if (!(readl(PWR_BASE + 0xdc) & pending)) {
++            writel(ack, PWR_BASE + 0xe8);
++            printf("PWR event %x ack %x\n", pending, ack);
++            return 0;
++        }
++    }
++    return -EIO;
++}
++
++static int bus_error(const char *step)
++{
++    printf("Stopped at %s: power=%02x clock=%04x\n",step,
++           readb(HC+SDHCI_POWER_CONTROL), readw(HC+SDHCI_CLOCK_CONTROL));
++    printf("Mode=%08x pending=%08x mask=%08x ack=%08x\n",
++           readl(MCI_HC_MODE),readl(PWR_BASE+0xdc),
++           readl(PWR_BASE+0xe0),readl(PWR_BASE+0xe8));
++    return -EIO;
++}
++
++static int restore_bus(void)
++{
++    u8 power = readb(HC + SDHCI_POWER_CONTROL);
++    u16 clock = readw(HC + SDHCI_CLOCK_CONTROL);
++    u8 target = SDHCI_POWER_180 | SDHCI_POWER_ON;
++    printf("LK power %02x clock %04x\n", power, clock);
++    if (power != target)
++        return bus_error("LK power");
++    if ((clock & 7) != 7)
++        return bus_error("LK clock");
++    if (restore_host_mode())
++        return bus_error("HC mode");
++    printf("After mux HC %08x CLK %08x PWR %08x\n",
++           readl(HC+0x28), readl(HC+0x2c), readl(PWR_BASE+0xdc));
++    if (service_power())
++        return bus_error("initial event");
++    writel(15, PWR_BASE + 0xe0);
++    u8 now = readb(HC + SDHCI_POWER_CONTROL);
++    if (now != target) {
++        if (now && now != SDHCI_POWER_180)
++            return bus_error("unexpected voltage");
++        /* LK sdhci_set_bus_power_on selects voltage before enabling power. */
++        writeb(SDHCI_POWER_180, HC + SDHCI_POWER_CONTROL);
++        udelay(100);
++        if (service_power())
++            return bus_error("voltage event");
++        writeb(target, HC + SDHCI_POWER_CONTROL);
++        for (int i=0; i<100; ++i) {
++            udelay(100);
++            if (service_power())
++                return bus_error("bus event");
++        }
++    }
++    if (readb(HC + SDHCI_POWER_CONTROL) != target)
++        return bus_error("power readback");
++    if ((readw(HC + SDHCI_CLOCK_CONTROL) & ~7U) != (clock & ~7U))
++        return bus_error("divider");
++    if ((readw(HC + SDHCI_CLOCK_CONTROL) & 3) != 3) {
++        writew((clock & ~7U) | 1, HC + SDHCI_CLOCK_CONTROL);
++        for (int i=0; i<200 && !(readw(HC+SDHCI_CLOCK_CONTROL)&2); ++i)
++            udelay(100);
++        if ((readw(HC+SDHCI_CLOCK_CONTROL)&3) != 3)
++            return bus_error("clock stable");
++    }
++    if (!(readw(HC + SDHCI_CLOCK_CONTROL) & SDHCI_CLOCK_CARD_EN))
++        writew(clock, HC + SDHCI_CLOCK_CONTROL);
++    udelay(2000);
++    return readw(HC + SDHCI_CLOCK_CONTROL) == clock ? 0 : bus_error("clock readback");
++}
++
++/* MSM8953 SDCC1 only. Use the 19.2 MHz XO, no other GCC branches.
++ * See msm8953-mainline v6.11.1-r0 sdhci-msm.c low frequency feedback
++ * clock selection. This only changes host timing, never EXT_CSD. */
++#define SDCC_CMD ((u8 *)0x01842004UL)
++static int slow_host(void)
++{
++    u32 cfg = readl(SDCC_CMD+4), vend = readl(HC+0x10c);
++    u16 ctrl = readw(HC+SDHCI_HOST_CONTROL2);
++    printf("Mux VEND %08x HC2 %04x DLL %08x\n",vend,ctrl,readl(HC+0x108));
++    if (cfg != 0x205 || vend == ~0U || ctrl == 0xffff ||
++        (readl(SDCC_CMD) & 1) || (readl(HC+SDHCI_PRESENT_STATE)&3))
++        return bus_error("SDCC1 precheck");
++    writew(0,HC+SDHCI_CLOCK_CONTROL);
++    udelay(20);
++    if (readw(HC+SDHCI_CLOCK_CONTROL)&5)
++        return bus_error("clock stop");
++    vend = (vend & ~((3U<<8) | BIT(1))) | (2U<<8);
++    writel(vend,HC+0x10c);
++    vend &= ~(15U<<18);
++    writel(vend,HC+0x10c);
++    if ((readl(HC+0x10c) ^ vend) & 0x3c0302)
++        return bus_error("vendor mux");
++    writel(1,SDCC_CMD+4); /* XO source 0, HID 1 = divide by one */
++    writel(readl(SDCC_CMD)|1,SDCC_CMD);
++    for (int i=0;i<1000 && (readl(SDCC_CMD)&1);i++)
++        udelay(10);
++    if ((readl(SDCC_CMD)&1) || readl(SDCC_CMD+4)!=1)
++        return bus_error("XO update");
++    writel(readl(HC+0x100)|BIT(30),HC+0x100);
++    writel(readl(HC+0x100)|BIT(29),HC+0x100);
++    writew(ctrl & ~7U,HC+SDHCI_HOST_CONTROL2);
++    writew(1,HC+SDHCI_CLOCK_CONTROL);
++    for (int i=0;i<1000 && !(readw(HC+SDHCI_CLOCK_CONTROL)&2);i++)
++        udelay(10);
++    if ((readw(HC+SDHCI_CLOCK_CONTROL)&3)!=3)
++        return bus_error("XO stable");
++    writew(5,HC+SDHCI_CLOCK_CONTROL);
++    udelay(5000);
++    printf("XO CFG %08x VEND %08x HC2 %04x CLK %04x\n",
++           readl(SDCC_CMD+4),readl(HC+0x10c),readw(HC+0x3e),readw(HC+0x2c));
++    if ((readw(HC+0x2c)&7)!=7 || (readw(HC+0x3e)&7) || readb(HC+0x29)!=11)
++        return bus_error("XO readback");
++    return 0;
++}
++
++/* The handoff uses 8-bit HS400. v14 restored command responses with
++ * feedback clock timing but sampled data in SDR. Test DDR sampling on
++ * the host alone, leaving the eMMC configuration untouched. */
++static int ddr_data(void)
++{
++    u16 ctrl = readw(HC+SDHCI_HOST_CONTROL2);
++    u8 bus = readb(HC+SDHCI_HOST_CONTROL);
++    if ((bus & (SDHCI_CTRL_8BITBUS | SDHCI_CTRL_4BITBUS)) != SDHCI_CTRL_8BITBUS ||
++        (ctrl & 7) || (readl(HC+SDHCI_PRESENT_STATE)&3) ||
++        (readw(HC+SDHCI_CLOCK_CONTROL)&7)!=7 || readl(SDCC_CMD+4)!=1)
++        return bus_error("DDR precheck");
++    writew(1,HC+SDHCI_CLOCK_CONTROL);
++    udelay(20);
++    if ((readw(HC+SDHCI_CLOCK_CONTROL)&7)!=3)
++        return bus_error("DDR stop");
++    writew(ctrl | SDHCI_CTRL_UHS_DDR50,HC+SDHCI_HOST_CONTROL2);
++    udelay(20);
++    if (readw(HC+SDHCI_HOST_CONTROL2)!=(ctrl | SDHCI_CTRL_UHS_DDR50))
++        return bus_error("DDR select");
++    writew(5,HC+SDHCI_CLOCK_CONTROL);
++    udelay(2000);
++    printf("DDR HC %02x HC2 %04x CLK %04x STATE %08x\n",bus,
++           readw(HC+0x3e),readw(HC+0x2c),readl(HC+0x24));
++    if ((readw(HC+0x2c)&7)!=7 || readb(HC+0x29)!=11 ||
++        (readl(HC+0x24)&3))
++        return bus_error("DDR restart");
++    return 0;
++}
++
++static int wait_status(u32 want)
++{
++    ulong start = get_timer(0);
++    do {
++        u32 status = readl(HC + SDHCI_INT_STATUS);
++        if (status & SDHCI_INT_ERROR_MASK)
++            break;
++        if (status & want) {
++            writel(want, HC + SDHCI_INT_STATUS);
++            return 0;
++        }
++    } while (get_timer(start) < 250);
++    return -EIO;
++}
++
++/* Only wake, select and status are allowed here. No persistent eMMC changes. */
++static int card_cmd(unsigned int cmd, u32 rca, u32 *reply)
++{
++    bool busy = cmd != 13;
++    ulong start = get_timer(0);
++    if ((cmd != 5 && cmd != 7 && cmd != 13) || !rca || rca > 65535)
++        return -EINVAL;
++    while (readl(HC+SDHCI_PRESENT_STATE) & 3)
++        if (get_timer(start) >= 250)
++            goto timeout;
++    writel(~0U, HC+SDHCI_INT_STATUS);
++    writel(rca << 16, HC+SDHCI_ARGUMENT);
++    writew(0, HC+SDHCI_TRANSFER_MODE);
++    writew(SDHCI_MAKE_CMD(cmd, (SDHCI_CMD_CRC | SDHCI_CMD_INDEX |
++           (busy ? SDHCI_CMD_RESP_SHORT_BUSY : SDHCI_CMD_RESP_SHORT))),
++           HC+SDHCI_COMMAND);
++    if (wait_status(SDHCI_INT_RESPONSE))
++        goto timeout;
++    *reply = readl(HC+SDHCI_RESPONSE);
++    printf("CMD%u RCA %u R1 %08x\n",cmd,rca,*reply);
++    if (busy) {
++        start = get_timer(0);
++        while (readl(HC+SDHCI_PRESENT_STATE) & 2)
++            if (get_timer(start) >= 500)
++                goto timeout;
++    }
++    return 0;
++timeout:
++    printf("CMD%u RCA %u IRQ %08x STATE %08x\n",cmd,rca,
++           readl(HC+SDHCI_INT_STATUS),readl(HC+SDHCI_PRESENT_STATE));
++    return -EIO;
++}
++
++static int reset_lines(void)
++{
++    ulong start = get_timer(0);
++    writeb(SDHCI_RESET_CMD | SDHCI_RESET_DATA, HC+SDHCI_SOFTWARE_RESET);
++    while (readb(HC+SDHCI_SOFTWARE_RESET) & 6)
++        if (get_timer(start) >= 100)
++            return -EIO;
++    writel(0, HC+SDHCI_SIGNAL_ENABLE);
++    writel(0x03ff0023, HC+SDHCI_INT_ENABLE);
++    writeb(0xe, HC+SDHCI_TIMEOUT_CONTROL);
++    return 0;
++}
++
++static int resume_card(u32 last, u32 arg)
++{
++    bool asleep = last == 5 && (arg & 0xffff) == 0x8000;
++    u32 rca = (asleep || last == 13 || last == 7) ? arg >> 16 : 0;
++    u32 r1 = 0;
++
++    if (!rca)
++        rca = 2; /* Qualcomm LK default */
++    if (readl(HC+SDHCI_PRESENT_STATE) & 3)
++        if (reset_lines())
++            return -EIO;
++    if (asleep || card_cmd(13,rca,&r1)) {
++        if (!asleep && reset_lines())
++            return -EIO;
++        int err = card_cmd(5,rca,&r1);
++        if (err) {
++            u32 irq = readl(HC+SDHCI_INT_STATUS);
++            if ((irq & SDHCI_INT_ERROR_MASK) != 0x18000)
++                return -EIO;
++            /* A missed response need not imply a missed wake. Allow
++             * the card to release DAT0 before resetting host lines. */
++            udelay(20000);
++            ulong start = get_timer(0);
++            while (!(readl(HC+SDHCI_PRESENT_STATE) & BIT(20)))
++                if (get_timer(start) >= 1000) {
++                    puts("Wake: DAT0 still low\n");
++                    return -EIO;
++                }
++            printf("Wake settled %08x\n",readl(HC+SDHCI_PRESENT_STATE));
++            if (reset_lines())
++                return -EIO;
++        }
++        udelay(2000);
++        if (card_cmd(13,rca,&r1))
++            return -EIO;
++    }
++    if (((r1 >> 9) & 15) == 3) {
++        if (card_cmd(7,rca,&r1) || card_cmd(13,rca,&r1))
++            return -EIO;
++    }
++    if ((r1 & 0x1f00) != 0x900 || (r1 & 0xfdffa080))
++        return -EIO;
++    puts("Card ready for reads\n");
++    return 0;
++}
++
++#endif
++int vince_sector(u32 sector, void *out)
++{
++    if (sector >= 1310720)
++        return -EINVAL;
++#ifdef VINCE_FIXTURE
++    memcpy(out, (void *)(0xa0000000UL + sector * 512UL), 512);
++#else
++    ulong start = get_timer(0);
++    while (readl(HC + SDHCI_PRESENT_STATE) & 3)
++        if (get_timer(start) >= 250)
++            goto fail;
++    writel(~0U, HC + SDHCI_INT_STATUS);
++    writew(512, HC + SDHCI_BLOCK_SIZE);
++    writew(1, HC + SDHCI_BLOCK_COUNT);
++    writel(USER_START + sector, HC + SDHCI_ARGUMENT);
++    writew(SDHCI_TRNS_READ | SDHCI_TRNS_BLK_CNT_EN, HC + SDHCI_TRANSFER_MODE);
++    writew(SDHCI_MAKE_CMD(17, (SDHCI_CMD_RESP_SHORT | SDHCI_CMD_CRC |
++                          SDHCI_CMD_INDEX | SDHCI_CMD_DATA)), HC + SDHCI_COMMAND);
++    if (wait_status(SDHCI_INT_RESPONSE) || wait_status(SDHCI_INT_DATA_AVAIL))
++        goto fail;
++    for (int i=0; i<128; ++i) {
++        u32 value = readl(HC + SDHCI_BUFFER);
++        memcpy(out + 4*i, &value, 4);
++    }
++    if (wait_status(SDHCI_INT_DATA_END))
++        goto fail;
++#endif
++    reads++;
++    return 0;
++#ifndef VINCE_FIXTURE
++fail:
++    printf("CMD17 sector %u IRQ %08x state %08x R1 %08x\n", sector,
++           readl(HC+0x30), readl(HC+0x24), readl(HC+0x10));
++    return -EIO;
++#endif
++}
++
++static int check_file(const char *file, loff_t size, loff_t off, int n, const u8 *expected)
++{
++    loff_t actual;
++    u8 digest[32];
++    ulong addr = 0x44000000;
++    printf("%s +%llx ", file, (unsigned long long)off);
++    if (fs_set_blk_dev("blkmap","0:1",FS_TYPE_FAT) ||
++        fs_size(file,&actual) || actual != size ||
++        fs_set_blk_dev("blkmap","0:1",FS_TYPE_FAT) ||
++        fs_read(file,addr,off,n,&actual) || actual != n)
++        return 1;
++    sha256_csum_wd((u8 *)addr,n,digest,65536);
++    if (memcmp(digest,expected,32)) {
++        puts("SHA mismatch\n");
++        return 1;
++    }
++    puts("SHA OK\n");
++    return 0;
++}
++
++static int do_vread(struct cmd_tbl *cmd, int flags, int argc, char *const argv[])
++{
++    u8 sector[512];
++    u64 el, freq;
++    asm volatile("mrs %0, CurrentEL" : "=r"(el));
++    asm volatile("mrs %0, cntfrq_el0" : "=r"(freq));
++    printf("Vince v15 EL%lu timer %lu Hz\n",(ulong)el >> 2,(ulong)freq);
++#ifndef VINCE_FIXTURE
++    u32 ahb = readl((void *)0x0184201c), apps = readl((void *)0x01842018);
++    printf("SDCC1 AHB %08x APPS %08x\n",ahb,apps);
++    if ((ahb | apps) & BIT(31)) {
++        puts("Clock gated - stopping\n");
++        return 1;
++    }
++    u32 arg = readl(HC+SDHCI_ARGUMENT);
++    u32 last = (readw(HC+SDHCI_COMMAND) >> 8) & 63;
++    printf("LK CMD%u ARG %08x R1 %08x\n",last,arg,readl(HC+SDHCI_RESPONSE));
++    printf("CFG %08x VEND %08x DLL %08x HC2 %04x\n",
++           readl((void *)0x01842008),readl(HC+0x10c),readl(HC+0x108),readw(HC+0x3e));
++    if (restore_bus()) {
++        printf("Bus restore failed HC %08x CLK %08x PWR %08x\n",
++               readl(HC+0x28), readl(HC+0x2c), readl(PWR_BASE+0xdc));
++        return 1;
++    }
++    printf("HC %08x CLK %08x STATE %08x IRQ %08x\n",
++           readl(HC+0x28),readl(HC+0x2c),readl(HC+0x24),readl(HC+0x30));
++    if ((readw(HC+0x2c)&7)!=7 || !(readb(HC+0x29)&1)) {
++        puts("Controller inactive - stopping\n");
++        return 1;
++    }
++    writel(0,HC+SDHCI_SIGNAL_ENABLE);
++    writel(0x03ff0023,HC+SDHCI_INT_ENABLE);
++    writeb(0xe,HC+SDHCI_TIMEOUT_CONTROL);
++    if (slow_host()) return 1;
++    if (resume_card(last,arg)) { puts("Card resume failed\n"); return 1; }
++    if (ddr_data()) return 1;
++#else
++    puts("QEMU fixture only\n");
++#endif
++    if (vince_sector(0,sector) || memcmp(sector+82,"FAT32   ",8) ||
++        memcmp(sector+71,"VINCEPE    ",11) || sector[510]!=85 || sector[511]!=170)
++        goto failed;
++    puts("VINCEPE FAT32 OK\n");
++    if (vince_attach())
++        goto failed;
++    if (check_file("efi/boot/bootaa64.efi",1538360,0,1538360,(const u8[]){97,154,130,127,188,171,76,30,215,100,170,192,225,8,149,175,255,162,244,75,173,49,137,208,99,120,29,119,124,140,42,27})) goto failed;
++    if (check_file("efi/microsoft/boot/bcd",16384,0,16384,(const u8[]){94,15,105,123,109,195,104,45,250,26,145,254,84,158,254,116,250,139,68,78,12,175,58,144,251,23,3,224,152,58,33,36})) goto failed;
++    if (check_file("boot/boot.sdi",3170304,0,3170304,(const u8[]){205,44,0,206,2,118,135,206,74,139,220,150,127,38,168,171,130,246,81,201,190,205,112,54,88,186,40,46,196,151,2,189})) goto failed;
++    if (check_file("sources/boot.wim",540702434,0,65536,(const u8[]){156,212,26,126,51,14,228,154,194,34,2,210,22,212,151,172,72,141,58,239,28,165,240,107,72,82,238,108,203,130,150,163})) goto failed;
++    if (check_file("sources/boot.wim",540702434,540636898,65536,(const u8[]){226,164,251,147,176,178,73,185,34,231,16,170,30,251,122,120,136,0,250,237,210,152,169,151,151,122,182,189,9,72,143,78})) goto failed;
++    printf("VINCE READ PASS (%u sectors)\n",reads);
++    return 0;
++failed:
++    printf("VINCE READ FAIL (%u sectors)\n",reads);
++    return 1;
++}
++U_BOOT_CMD(vread,1,0,do_vread,"read-only Vince storage diagnostic","");
+diff --git a/configs/vince_efi_defconfig b/configs/vince_efi_defconfig
+new file mode 100644
+index 00000000..89251cf2
+--- /dev/null
++++ b/configs/vince_efi_defconfig
+@@ -0,0 +1,47 @@
++CONFIG_ARM=y
++CONFIG_ARCH_QEMU=y
++CONFIG_TEXT_BASE=0x41000000
++CONFIG_CUSTOM_SYS_INIT_SP_ADDR=0x40800000
++CONFIG_SYS_LOAD_ADDR=0x44000000
++CONFIG_SYS_MALLOC_LEN=0x1000000
++CONFIG_DEFAULT_DEVICE_TREE="vince-efi"
++# CONFIG_OF_HAS_PRIOR_STAGE is not set
++CONFIG_OF_SEPARATE=y
++# CONFIG_DISPLAY_CPUINFO is not set
++# CONFIG_BOARD_INIT is not set
++# CONFIG_NET is not set
++# CONFIG_MMC is not set
++# CONFIG_BOOTSTD is not set
++# CONFIG_SYS_MTDPARTS_RUNTIME is not set
++# CONFIG_SET_DFU_ALT_INFO is not set
++CONFIG_ENV_IS_NOWHERE=y
++CONFIG_EFI_LOADER=y
++CONFIG_CMD_BOOTEFI=y
++CONFIG_CMD_BOOTEFI_HELLO=y
++CONFIG_BOOTDELAY=-2
++CONFIG_USE_BOOTCOMMAND=y
++# CONFIG_TOOLS_MKEFICAPSULE is not set
++# CONFIG_TOOLS_MKFWUMDATA is not set
++# CONFIG_USB is not set
++# CONFIG_VIDEO is not set
++# CONFIG_VIRTIO is not set
++# CONFIG_PRE_CONSOLE_BUFFER is not set
++# CONFIG_SYS_CONSOLE_IS_IN_ENV is not set
++# CONFIG_CMD_USB is not set
++# CONFIG_OF_BOARD is not set
++# CONFIG_OF_OMIT_DTB is not set
++# CONFIG_CMD_NET is not set
++CONFIG_BLOBLIST_SIZE_RELOC=0x10000
++CONFIG_HUSH_PARSER=y
++# CONFIG_GENERATE_SMBIOS_TABLE is not set
++# CONFIG_SMBIOS is not set
++# CONFIG_QFW_SMBIOS is not set
++# CONFIG_CMD_QFW is not set
++# CONFIG_QFW is not set
++CONFIG_BLKMAP=y
++CONFIG_CMD_BLKMAP=y
++CONFIG_CMD_FAT=y
++CONFIG_DOS_PARTITION=y
++CONFIG_BOOTCOMMAND="vread"
++CONFIG_EFI_VARIABLE_NO_STORE=y
++CONFIG_SHA256=y
+diff --git a/drivers/block/blkmap.c b/drivers/block/blkmap.c
+index 473c65b5..1ad2ce9e 100644
+--- a/drivers/block/blkmap.c
++++ b/drivers/block/blkmap.c
+@@ -575,3 +575,55 @@ UCLASS_DRIVER(blkmap) = {
+ 	.id		= UCLASS_BLKMAP,
+ 	.name		= "blkmap",
+ };
++
++/* Vince diagnostic: present only the staged volume, with a virtual MBR. */
++extern int vince_sector(u32 sector, void *out);
++static ulong vince_read(struct blkmap *bm, struct blkmap_slice *s,
++                        lbaint_t nr, lbaint_t count, void *buf)
++{
++    ulong i;
++    if (nr >= s->blkcnt || count > s->blkcnt - nr)
++        return 0;
++    for (i = 0; i < count; i++, nr++, buf += 512) {
++        if (nr < 2048) {
++            u8 *p = buf;
++            memset(p, 0, 512);
++            if (!nr) {
++                static const u8 table[] = {
++                    0x13,0x48,0x63,0x15,0,0,0x80,0x20,0x21,0,12,254,255,255,
++                    0,8,0,0,0,0,0x14,0
++                };
++                memcpy(p+440, table, sizeof(table));
++                p[510]=0x55; p[511]=0xaa;
++            }
++        } else if (vince_sector(nr - 2048, buf)) {
++            break;
++        }
++    }
++    return i;
++}
++
++static ulong deny_write(struct blkmap *bm, struct blkmap_slice *s,
++                        lbaint_t nr, lbaint_t count, const void *buf)
++{
++    return 0;
++}
++
++int vince_attach(void)
++{
++    struct udevice *dev;
++    struct blkmap_slice *s;
++    int ret = blkmap_create("vince", &dev);
++    if (ret)
++        return ret;
++    s = calloc(1, sizeof(*s));
++    if (!s)
++        return -ENOMEM;
++    s->blkcnt = 2048 + 1310720;
++    s->read = vince_read;
++    s->write = deny_write;
++    ret = blkmap_slice_add(dev_get_plat(dev), s);
++    if (ret)
++        free(s);
++    return ret;
++}
+diff --git a/lib/efi_loader/Makefile b/lib/efi_loader/Makefile
+index bfa607c8..3ee9a592 100644
+--- a/lib/efi_loader/Makefile
++++ b/lib/efi_loader/Makefile
+@@ -58,7 +58,13 @@ obj-$(CONFIG_EFI_VARIABLES_PRESEED) += efi_var_seed.o
+ endif
+ obj-y += efi_watchdog.o
+ obj-$(CONFIG_EFI_ESRT) += efi_esrt.o
++ifeq ($(CONFIG_DEFAULT_DEVICE_TREE),"vince-efi")
++CFLAGS_efi_setup.o += -DVINCE_SPLASH_GOP=1
++CFLAGS_efi_gop.o += -DVINCE_SPLASH_GOP=1
++obj-y += efi_gop.o
++else
+ obj-$(CONFIG_VIDEO) += efi_gop.o
++endif
+ obj-$(CONFIG_BLK) += efi_disk.o
+ obj-$(CONFIG_NETDEVICES) += efi_net.o
+ obj-$(CONFIG_EFI_IP4_CONFIG2_PROTOCOL) += efi_ipconfig.o
+diff --git a/lib/efi_loader/efi_gop.c b/lib/efi_loader/efi_gop.c
+index 3abb47d6..cb332095 100644
+--- a/lib/efi_loader/efi_gop.c
++++ b/lib/efi_loader/efi_gop.c
+@@ -67,6 +67,143 @@ out:
+ 	return EFI_EXIT(ret);
+ }
+ 
++#ifdef VINCE_SPLASH_GOP
++/*
++ * The bootloader leaves the panel scanning a tightly packed BGR888 buffer.
++ * The board maps it as non-cacheable normal memory. Never advertise this as
++ * a 32-bit linear framebuffer. Only Blt accesses the physical pixels.
++ */
++#define VINCE_FB ((u8 *)0x90001000UL)
++#define VINCE_WIDTH 1080
++#define VINCE_HEIGHT 2160
++#define VINCE_PITCH (VINCE_WIDTH * 3)
++#define VINCE_BLT_ONLY 3 /* EFI_GRAPHICS_PIXEL_FORMAT.PixelBltOnly */
++
++static efi_status_t EFIAPI vince_set_mode(struct efi_gop *this, u32 mode)
++{
++	EFI_ENTRY("%p, %x", this, mode);
++
++	if (!this)
++		return EFI_EXIT(EFI_INVALID_PARAMETER);
++	if (mode)
++		return EFI_EXIT(EFI_UNSUPPORTED);
++
++	memset(VINCE_FB, 0, VINCE_PITCH * VINCE_HEIGHT);
++	return EFI_EXIT(EFI_SUCCESS);
++}
++
++/* Check the byte interval of the supplied pixel rectangle before indexing. */
++static bool vince_buffer_valid(struct efi_gop_pixel *buf, size_t x, size_t y,
++			       size_t w, size_t h, size_t pitch)
++{
++	size_t last, end;
++
++	if (pitch < w * sizeof(*buf) || x > pitch / sizeof(*buf) - w)
++		return false;
++	if (__builtin_add_overflow(y, h - 1, &last) ||
++	    __builtin_mul_overflow(last, pitch, &end) ||
++	    __builtin_add_overflow(end, (x + w) * sizeof(*buf), &end))
++		return false;
++	return (uintptr_t)buf <= ~(uintptr_t)0 - (end - 1);
++}
++
++static efi_status_t EFIAPI vince_blt(struct efi_gop *this,
++				     struct efi_gop_pixel *buf, u32 op,
++				     efi_uintn_t sx, efi_uintn_t sy,
++				     efi_uintn_t dx, efi_uintn_t dy,
++				     efi_uintn_t w, efi_uintn_t h,
++				     efi_uintn_t delta)
++{
++	size_t row, x;
++
++	EFI_ENTRY("%p, %p, %u", this, buf, op);
++	if (!this || op > EFI_BLT_VIDEO_TO_VIDEO ||
++	    (!buf && op != EFI_BLT_VIDEO_TO_VIDEO) ||
++	    !w || !h || w > VINCE_WIDTH || h > VINCE_HEIGHT)
++		return EFI_EXIT(EFI_INVALID_PARAMETER);
++
++	if ((op == EFI_BLT_VIDEO_TO_VIDEO || op == EFI_BLT_VIDEO_TO_BLT_BUFFER) &&
++	    (sx > VINCE_WIDTH - w || sy > VINCE_HEIGHT - h))
++		return EFI_EXIT(EFI_INVALID_PARAMETER);
++	if (op != EFI_BLT_VIDEO_TO_BLT_BUFFER &&
++	    (dx > VINCE_WIDTH - w || dy > VINCE_HEIGHT - h))
++		return EFI_EXIT(EFI_INVALID_PARAMETER);
++
++	if (!delta)
++		delta = w * sizeof(*buf);
++	if (op == EFI_BLT_VIDEO_TO_BLT_BUFFER &&
++	    !vince_buffer_valid(buf, dx, dy, w, h, delta))
++		return EFI_EXIT(EFI_INVALID_PARAMETER);
++	if (op == EFI_BLT_BUFFER_TO_VIDEO &&
++	    !vince_buffer_valid(buf, sx, sy, w, h, delta))
++		return EFI_EXIT(EFI_INVALID_PARAMETER);
++
++	for (row = 0; row < h; row++) {
++		struct efi_gop_pixel *pixels;
++		u8 *line;
++
++		if (op == EFI_BLT_VIDEO_TO_VIDEO) {
++			/* Copy bottom-up for downward moves, including overlap. */
++			size_t i = dy > sy ? h - 1 - row : row;
++
++			memmove(VINCE_FB + (dy + i) * VINCE_PITCH + dx * 3,
++				VINCE_FB + (sy + i) * VINCE_PITCH + sx * 3, w * 3);
++			continue;
++		}
++		if (op == EFI_BLT_VIDEO_TO_BLT_BUFFER) {
++			line = VINCE_FB + (sy + row) * VINCE_PITCH + sx * 3;
++			pixels = (void *)((u8 *)buf + (dy + row) * delta);
++			for (x = 0; x < w; x++) {
++				pixels[dx + x].blue = *line++;
++				pixels[dx + x].green = *line++;
++				pixels[dx + x].red = *line++;
++				pixels[dx + x].reserved = 0;
++			}
++			continue;
++		}
++		line = VINCE_FB + (dy + row) * VINCE_PITCH + dx * 3;
++		pixels = buf;
++		if (op == EFI_BLT_BUFFER_TO_VIDEO)
++			pixels = (void *)((u8 *)buf + (sy + row) * delta +
++					  sx * sizeof(*buf));
++		for (x = 0; x < w; x++) {
++			*line++ = pixels->blue;
++			*line++ = pixels->green;
++			*line++ = pixels->red;
++			if (op != EFI_BLT_VIDEO_FILL)
++				pixels++;
++		}
++	}
++	return EFI_EXIT(EFI_SUCCESS);
++}
++
++efi_status_t efi_gop_register(void)
++{
++	struct efi_gop_obj *obj = calloc(1, sizeof(*obj));
++	efi_status_t ret;
++
++	if (!obj)
++		return EFI_OUT_OF_RESOURCES;
++
++	obj->ops.query_mode = gop_query_mode;
++	obj->ops.set_mode = vince_set_mode;
++	obj->ops.blt = vince_blt;
++	obj->ops.mode = &obj->mode;
++	obj->mode.max_mode = 1;
++	obj->mode.info = &obj->info;
++	obj->mode.info_size = sizeof(obj->info);
++	obj->info.width = VINCE_WIDTH;
++	obj->info.height = VINCE_HEIGHT;
++	obj->info.pixel_format = VINCE_BLT_ONLY;
++	obj->info.pixels_per_scanline = VINCE_WIDTH;
++
++	efi_add_handle(&obj->header);
++	ret = efi_add_protocol(&obj->header, &efi_gop_guid, &obj->ops);
++	if (ret != EFI_SUCCESS)
++		efi_delete_handle(&obj->header);
++	return ret;
++}
++#else
+ static __always_inline struct efi_gop_pixel efi_vid30_to_blt_col(u32 vid)
+ {
+ 	struct efi_gop_pixel blt = {
+@@ -561,3 +698,4 @@ efi_status_t efi_gop_register(void)
+ 
+ 	return EFI_SUCCESS;
+ }
++#endif /* VINCE_SPLASH_GOP */
+diff --git a/lib/efi_loader/efi_setup.c b/lib/efi_loader/efi_setup.c
+index f06cf49e..458b4f43 100644
+--- a/lib/efi_loader/efi_setup.c
++++ b/lib/efi_loader/efi_setup.c
+@@ -349,7 +349,7 @@ efi_status_t efi_init_obj_list(void)
+ 			goto out;
+ 	}
+ 
+-	if (IS_ENABLED(CONFIG_VIDEO)) {
++	if (IS_ENABLED(CONFIG_VIDEO) || IS_ENABLED(VINCE_SPLASH_GOP)) {
+ 		ret = efi_gop_register();
+ 		if (ret != EFI_SUCCESS)
+ 			goto out;
+diff --git a/lib/efi_loader/helloworld.c b/lib/efi_loader/helloworld.c
+index d10a5229..a85c9dda 100644
+--- a/lib/efi_loader/helloworld.c
++++ b/lib/efi_loader/helloworld.c
+@@ -19,6 +19,7 @@
+  */
+ 
+ #include <efi_api.h>
++#include <video_font_8x16.h>
+ 
+ static const efi_guid_t loaded_image_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+ static const efi_guid_t device_path_to_text_protocol_guid =
+@@ -211,6 +212,194 @@ efi_status_t print_device_path(struct efi_device_path *device_path,
+ 	return EFI_SUCCESS;
+ }
+ 
++static const efi_guid_t gop_guid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
++
++static struct efi_gop_pixel rgb(u32 c)
++{
++	return (struct efi_gop_pixel){c, c >> 8, c >> 16, 0};
++}
++
++/* Render only the current scanline, keeping the app small. */
++static void label(struct efi_gop_pixel *row, int y, const char *text,
++		  int scale, u32 color)
++{
++	int x, i, n = 0;
++
++	if (y < 0 || y >= 16 * scale)
++		return;
++	while (text[n])
++		n++;
++	x = (1080 - n * 8 * scale) / 2;
++	while (*text) {
++		u8 bits = video_fontdata_8x16[(u8)*text++ * 16 + y / scale];
++
++		for (i = 0; i < 8 * scale; ++i, ++x)
++			if (bits & (128 >> (i / scale)))
++				row[x] = rgb(color);
++	}
++}
++
++static efi_status_t draw_panel(struct efi_gop *gop)
++{
++	static const u32 swatch[] = {
++		0xff0000, 0xffff00, 0x00ff00, 0x00ffff,
++		0x0000ff, 0xff00ff, 0xffffff, 0x808080,
++	};
++	struct efi_gop_pixel row[1080];
++	efi_status_t ret;
++	int x, y;
++
++	for (y = 0; y < 960; y++) {
++		for (x = 0; x < 1080; x++) {
++			int dx = x - 540, dy = y - 325;
++			int r2 = dx * dx + dy * dy;
++			int glow = r2 < 250000 ? (250000 - r2) / 6250 : 0;
++			u32 color = 0x071323 + glow * 0x0102;
++
++			if (y < 5)
++				color = 0x57e6bc;
++			if (r2 < 154 * 154 && r2 > 150 * 150)
++				color = 0x22605d;
++			if (r2 < 126 * 126)
++				color = 0x57e6bc;
++			/* Two diagonal strokes of the check mark. */
++			if ((dx >= -74 && dx < -18 &&
++			     dy >= dx + 56 && dy < dx + 88) ||
++			    (dx >= -18 && dx <= 74 &&
++			     dy >= 20 - dx && dy < 52 - dx))
++				color = 0x082134;
++			if (x >= 76 && x < 1004 && y >= 724 && y < 804 &&
++			    (x - 76) % 116 < 112)
++				color = swatch[(x - 76) / 116];
++			if (x >= 76 && x < 1000 && y >= 818 && y < 856)
++				color = ((x - 76) * 255 / 923) * 0x010101;
++			row[x] = rgb(color);
++		}
++		label(row, y - 56, "VINCE   /   ARM64 UEFI", 3, 0x89acd6);
++		label(row, y - 500, "V5 PASS", 7, 0xf1f7ff);
++		label(row, y - 628, "1080 x 2160    BLT VERIFIED", 3, 0x57e6bc);
++		ret = gop->blt(gop, row, EFI_BLT_BUFFER_TO_VIDEO,
++			       0, 0, 0, y + 1200, 1080, 1, 0);
++		if (ret != EFI_SUCCESS)
++			return ret;
++	}
++	return EFI_SUCCESS;
++}
++
++static efi_status_t test_gop(void)
++{
++	struct efi_gop *gop;
++	struct efi_gop_mode_info *info;
++	struct efi_gop_pixel bg = rgb(0x27394b);
++	struct efi_gop_pixel src[4] = {}, dst[8] = {};
++	efi_uintn_t size;
++	efi_status_t ret;
++	int valid;
++	int i;
++
++	ret = boottime->locate_protocol(&gop_guid, NULL, (void **)&gop);
++	if (ret != EFI_SUCCESS)
++		return ret;
++	if (!gop->mode || !gop->query_mode || !gop->blt)
++		return EFI_UNSUPPORTED;
++	ret = gop->query_mode(gop, gop->mode->mode, &size, &info);
++	if (ret != EFI_SUCCESS)
++		return ret;
++	valid = info && size >= sizeof(*info) &&
++		info->width == 1080 && info->height == 2160;
++	if (info)
++		boottime->free_pool(info);
++	if (!valid)
++		return EFI_UNSUPPORTED;
++	con_out->output_string(con_out, u"GOP mode 1080 x 2160 OK\r\n");
++
++	/* Paint two rows, inserting distinct colors with padded buffer stride.
++	 * Copy one pixel to the right to test overlapping rectangles.
++	 */
++	src[1] = rgb(0x035acd);
++	src[3] = rgb(0xe7218b);
++	ret = gop->blt(gop, &bg, EFI_BLT_VIDEO_FILL,
++		       0, 0, 100, 1300, 3, 2, 0);
++	if (ret != EFI_SUCCESS)
++		return ret;
++	ret = gop->blt(gop, src, EFI_BLT_BUFFER_TO_VIDEO,
++		       1, 0, 101, 1300, 1, 2, 2 * sizeof(*src));
++	if (ret != EFI_SUCCESS)
++		return ret;
++	ret = gop->blt(gop, NULL, EFI_BLT_VIDEO_TO_VIDEO,
++		       100, 1300, 101, 1300, 3, 2, 0);
++	if (ret != EFI_SUCCESS)
++		return ret;
++	ret = gop->blt(gop, dst, EFI_BLT_VIDEO_TO_BLT_BUFFER,
++		       100, 1300, 0, 0, 4, 2, 0);
++	if (ret != EFI_SUCCESS)
++		return ret;
++	for (i = 0; i < 8; ++i) {
++		struct efi_gop_pixel p = i % 4 == 2 ? src[i / 4 * 2 + 1] : bg;
++
++		if (dst[i].blue != p.blue || dst[i].green != p.green ||
++		    dst[i].red != p.red)
++			return EFI_DEVICE_ERROR;
++	}
++	return draw_panel(gop);
++}
++
++static efi_status_t test_volume(efi_handle_t dev)
++{
++	static const efi_guid_t guid = EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID;
++	struct efi_simple_file_system_protocol *fs;
++	struct efi_file_handle *root, *f;
++	u8 buf[1024];
++	efi_uintn_t len = sizeof(buf);
++	efi_status_t ret;
++
++	ret = boottime->open_protocol(dev, &guid, (void **)&fs, NULL,
++				      NULL, EFI_OPEN_PROTOCOL_GET_PROTOCOL);
++	if (ret)
++		return ret;
++	ret = fs->open_volume(fs, &root);
++	if (ret)
++		return ret;
++	ret = root->open(root, &f, u"\\EFI\\Microsoft\\Boot\\TEST.BIN",
++			 EFI_FILE_MODE_READ, 0);
++	if (!ret) {
++		ret = f->setpos(f, 32761);
++		if (!ret)
++			ret = f->read(f, &len, buf);
++		if (!ret && len != sizeof(buf))
++			ret = EFI_DEVICE_ERROR;
++		for (int i = 0; !ret && i < sizeof(buf); ++i)
++			if (buf[i] != (u8)(32761 + i))
++				ret = EFI_DEVICE_ERROR;
++		f->close(f);
++	}
++	root->close(root);
++	return ret;
++}
++
++static efi_status_t test_memory(void)
++{
++	efi_physical_addr_t addr = 0;
++	const efi_uintn_t pages = 640 * 256;
++	efi_status_t ret, release;
++	volatile u32 *p;
++
++	ret = boottime->allocate_pages(EFI_ALLOCATE_ANY_PAGES, EFI_LOADER_DATA,
++				       pages, &addr);
++	if (ret)
++		return ret;
++	if (addr < 0x40000000ULL || addr > 0x7fc00000ULL - pages * 4096)
++		ret = EFI_DEVICE_ERROR;
++	p = (volatile u32 *)addr;
++	for (unsigned int i = 0; !ret && i < pages; i++)
++		p[i * 1024] = i ^ 0xa55ac33cU;
++	for (unsigned int i = 0; !ret && i < pages; i++)
++		if (p[i * 1024] != (i ^ 0xa55ac33cU))
++			ret = EFI_DEVICE_ERROR;
++	release = boottime->free_pages(addr, pages);
++	return ret ? ret : release;
++}
++
+ /**
+  * efi_main() - entry point of the EFI application.
+  *
+@@ -231,7 +420,7 @@ efi_status_t EFIAPI efi_main(efi_handle_t handle,
+ 	con_out = systable->con_out;
+ 
+ 	/* UEFI requires CR LF */
+-	con_out->output_string(con_out, u"Hello, world!\r\n");
++	con_out->output_string(con_out, u"Vince EFI graphics diagnostic\r\n");
+ 
+ 	print_uefi_revision();
+ 	print_config_tables();
+@@ -279,6 +468,29 @@ efi_status_t EFIAPI efi_main(efi_handle_t handle,
+ 	if (ret != EFI_SUCCESS)
+ 		goto out;
+ 
++	ret = test_volume(loaded_image->device_handle);
++	if (ret) {
++		con_out->output_string(con_out, u"EFI FILE FAIL\r\n");
++		goto out;
++	}
++	con_out->output_string(con_out, u"EFI FILE PASS - seek and read\r\n");
++	ret = test_memory();
++	if (ret) {
++		con_out->output_string(con_out, u"EFI MEMORY FAIL\r\n");
++		goto out;
++	}
++	con_out->output_string(con_out, u"EFI MEMORY PASS - 640 MiB sampled\r\n");
++	ret = test_gop();
++	if (ret == EFI_SUCCESS)
++		con_out->output_string(con_out, u"GOP PASS - all four BLT operations\r\n");
++	else {
++		u16 code[9], *ptr = code;
++
++		uint2hex((u32)ret, &ptr);
++		con_out->output_string(con_out, u"GOP FAIL - status 0x");
++		con_out->output_string(con_out, code);
++		con_out->output_string(con_out, u"\r\n");
++	}
+ out:
+ 	boottime->exit(handle, ret, 0, NULL);
+ 
+diff --git a/mkprobe b/mkprobe
+new file mode 100644
+index 00000000..41a56373
+--- /dev/null
++++ b/mkprobe
+@@ -0,0 +1,3 @@
++set -eu
++aarch64-linux-gnu-as probe.S -o probe.o
++aarch64-linux-gnu-objcopy -O binary -j .text probe.o probe.bin
+diff --git a/probe.S b/probe.S
+new file mode 100644
+index 00000000..25c18d3b
+--- /dev/null
++++ b/probe.S
+@@ -0,0 +1,38 @@
++.section .text
++.global _start
++_start:
++ b entry
++ .long 0
++ .quad 0x80000
++ .quad end-_start
++ .quad 0xa
++ .quad 0,0,0
++ .long 0x644d5241,0
++entry:
++ msr daifset,#15
++ adr x0,uboot
++ mov x1,#0x41000000
++ mov x5,x1
++ adr x2,disk
++1: ldp x3,x4,[x0],#16
++ stp x3,x4,[x1],#16
++ dc cvau,x5
++ add x5,x5,#16
++ cmp x0,x2
++ b.lo 1b
++ dsb sy
++ ic iallu
++ dsb sy
++ isb
++ mov x0,xzr
++ mov x1,xzr
++ mov x2,xzr
++ mov x3,xzr
++ mov x4,#0x41000000
++ br x4
++.balign 64
++uboot:
++ .incbin "u-boot.bin"
++.balign 16
++disk:
++end:

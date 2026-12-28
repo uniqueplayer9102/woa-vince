@@ -1,0 +1,426 @@
+diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
+index 625d2e99..3780e048 100644
+--- a/arch/arm/Kconfig
++++ b/arch/arm/Kconfig
+@@ -1086,6 +1086,7 @@ config ARCH_OWL
+ 	imply CMD_DM
+ 
+ config ARCH_QEMU
++	select BLK
+ 	bool "QEMU Virtual Platform"
+ 	select DM
+ 	select DM_SERIAL
+@@ -1095,7 +1096,6 @@ config ARCH_QEMU
+ 	imply DM_RNG
+ 	imply DM_RTC
+ 	imply RTC_PL031
+-	imply OF_HAS_PRIOR_STAGE if !TARGET_QEMU_ARM_SBSA
+ 	imply VIDEO
+ 	imply VIDEO_BOCHS
+ 	imply SYS_WHITE_ON_BLACK
+diff --git a/arch/arm/dts/vince-efi.dts b/arch/arm/dts/vince-efi.dts
+new file mode 100644
+index 00000000..e9380d87
+--- /dev/null
++++ b/arch/arm/dts/vince-efi.dts
+@@ -0,0 +1,10 @@
++/dts-v1/;
++/ {
++  model = "Xiaomi Redmi 5 Plus - Vince EFI diagnostic";
++  compatible = "xiaomi,vince";
++  #address-cells = <2>;
++  #size-cells = <2>;
++  chosen { stdout-path = &screen; };
++  screen: console { compatible = "vince,splash-console"; bootph-all; };
++  memory@40000000 { device_type = "memory"; reg = <0 0x40000000 0 0x20000000>; };
++};
+diff --git a/board/emulation/qemu-arm/Kconfig b/board/emulation/qemu-arm/Kconfig
+index 80ab9d8e..c69fc9ad 100644
+--- a/board/emulation/qemu-arm/Kconfig
++++ b/board/emulation/qemu-arm/Kconfig
+@@ -8,10 +8,6 @@ config BOARD_SPECIFIC_OPTIONS # dummy
+ 	select HAS_CUSTOM_SYS_INIT_SP_ADDR
+ 	select QFW if ACPI
+ 	select QFW_MMIO if CMD_QFW
+-	imply VIRTIO_MMIO
+-	imply VIRTIO_PCI
+-	imply VIRTIO_NET
+-	imply VIRTIO_BLK
+ 
+ config PRE_CON_BUF_ADDR
+ 	hex
+diff --git a/board/emulation/qemu-arm/qemu-arm.c b/board/emulation/qemu-arm/qemu-arm.c
+index 38f0ec5f..6fe5f8a7 100644
+--- a/board/emulation/qemu-arm/qemu-arm.c
++++ b/board/emulation/qemu-arm/qemu-arm.c
+@@ -1,204 +1,62 @@
+ // SPDX-License-Identifier: GPL-2.0+
+-/*
+- * Copyright (c) 2017 Tuomas Tynkkynen
+- */
+-
+ #include <config.h>
+ #include <cpu_func.h>
+ #include <dm.h>
+-#include <efi.h>
+-#include <efi_loader.h>
+-#include <fdtdec.h>
+ #include <init.h>
+-#include <log.h>
+-#include <usb.h>
+-#include <virtio_types.h>
+-#include <virtio.h>
+-
+-#include <linux/kernel.h>
+-#include <linux/sizes.h>
+-
+-/* GUIDs for capsule updatable firmware images */
+-#define QEMU_ARM_UBOOT_IMAGE_GUID \
+-	EFI_GUID(0xf885b085, 0x99f8, 0x45af, 0x84, 0x7d, \
+-		 0xd5, 0x14, 0x10, 0x7a, 0x4a, 0x2c)
+-
+-#define QEMU_ARM64_UBOOT_IMAGE_GUID \
+-	EFI_GUID(0x058b7d83, 0x50d5, 0x4c47, 0xa1, 0x95, \
+-		 0x60, 0xd8, 0x6a, 0xd3, 0x41, 0xc4)
+-
+-#ifdef CONFIG_ARM64
++#include <serial.h>
+ #include <asm/armv8/mmu.h>
+-
+-#if IS_ENABLED(CONFIG_EFI_HAVE_CAPSULE_SUPPORT)
+-struct efi_fw_image fw_images[] = {
+-#if defined(CONFIG_TARGET_QEMU_ARM_32BIT)
+-	{
+-		.image_type_id = QEMU_ARM_UBOOT_IMAGE_GUID,
+-		.fw_name = u"Qemu-Arm-UBOOT",
+-		.image_index = 1,
+-	},
+-#elif defined(CONFIG_TARGET_QEMU_ARM_64BIT)
+-	{
+-		.image_type_id = QEMU_ARM64_UBOOT_IMAGE_GUID,
+-		.fw_name = u"Qemu-Arm-UBOOT",
+-		.image_index = 1,
+-	},
+-#endif
+-};
+-
+-struct efi_capsule_update_info update_info = {
+-	.num_images = ARRAY_SIZE(fw_images),
+-	.images = fw_images,
+-};
+-
+-#endif /* EFI_HAVE_CAPSULE_SUPPORT */
+-
+-static struct mm_region qemu_arm64_mem_map[] = {
+-	{
+-		/* Flash */
+-		.virt = 0x00000000UL,
+-		.phys = 0x00000000UL,
+-		.size = 0x08000000UL,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
+-			 PTE_BLOCK_INNER_SHARE
+-	}, {
+-		/* Lowmem peripherals */
+-		.virt = 0x08000000UL,
+-		.phys = 0x08000000UL,
+-		.size = 0x38000000,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+-			 PTE_BLOCK_NON_SHARE |
+-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
+-	}, {
+-		/* RAM */
+-		.virt = 0x40000000UL,
+-		.phys = 0x40000000UL,
+-		.size = 255UL * SZ_1G,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
+-			 PTE_BLOCK_INNER_SHARE
+-	}, {
+-		/* Highmem PCI-E ECAM memory area */
+-		.virt = 0x4010000000ULL,
+-		.phys = 0x4010000000ULL,
+-		.size = 0x10000000,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+-			 PTE_BLOCK_NON_SHARE |
+-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
+-	}, {
+-		/* Highmem PCI-E MMIO memory area */
+-		.virt = 0x8000000000ULL,
+-		.phys = 0x8000000000ULL,
+-		.size = 0x8000000000ULL,
+-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+-			 PTE_BLOCK_NON_SHARE |
+-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
+-	}, {
+-		/* List terminator */
+-		0,
+-	}
++#include <video_font_8x16.h>
++
++static struct mm_region regions[] = {
++ { .virt=0x40000000, .phys=0x40000000, .size=0x20000000,
++   .attrs=PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_INNER_SHARE },
++ { .virt=0x90000000, .phys=0x90000000, .size=0x800000,
++   .attrs=PTE_BLOCK_MEMTYPE(MT_NORMAL_NC) | PTE_BLOCK_NON_SHARE | PTE_BLOCK_PXN | PTE_BLOCK_UXN },
++ {0}
+ };
+-
+-struct mm_region *mem_map = qemu_arm64_mem_map;
+-#endif
+-
+-int board_late_init(void)
+-{
+-	/*
+-	 * Make sure virtio bus is enumerated so that peripherals
+-	 * on the virtio bus can be discovered by their drivers
+-	 */
+-	virtio_init();
+-
+-	/* start usb so that usb keyboard can be used as input device */
+-	if (CONFIG_IS_ENABLED(USB_KEYBOARD))
+-		usb_init();
+-
+-	return 0;
+-}
+-
+-int dram_init(void)
+-{
+-	if (fdtdec_setup_mem_size_base() != 0)
+-		return -EINVAL;
+-
+-	/*
+-	 * When LPAE is enabled (ARMv7),
+-	 * 1:1 mapping is created using 2 MB blocks.
+-	 *
+-	 * In case amount of memory provided to QEMU
+-	 * is not multiple of 2 MB, round down the amount
+-	 * of available memory to avoid hang during MMU
+-	 * initialization.
+-	 */
+-	if (CONFIG_IS_ENABLED(ARMV7_LPAE))
+-		gd->ram_size -= (gd->ram_size % 0x200000);
+-
+-	return 0;
+-}
+-
+-int dram_init_banksize(void)
+-{
+-	fdtdec_setup_memory_banksize();
+-
+-	return 0;
+-}
+-
+-int board_fdt_blob_setup(void **fdtp)
+-{
+-	/* QEMU loads a generated DTB for us at the start of RAM. */
+-	*fdtp = (void *)CFG_SYS_SDRAM_BASE;
+-
+-	return 0;
+-}
+-
+-void enable_caches(void)
+-{
+-	 icache_enable();
+-	 dcache_enable();
+-}
+-
+-#ifdef CONFIG_ARM64
+-#define __W	"w"
+-#else
+-#define __W
+-#endif
+-
+-u8 flash_read8(void *addr)
+-{
+-	u8 ret;
+-
+-	asm("ldrb %" __W "0, %1" : "=r"(ret) : "m"(*(u8 *)addr));
+-	return ret;
+-}
+-
+-u16 flash_read16(void *addr)
+-{
+-	u16 ret;
+-
+-	asm("ldrh %" __W "0, %1" : "=r"(ret) : "m"(*(u16 *)addr));
+-	return ret;
+-}
+-
+-u32 flash_read32(void *addr)
+-{
+-	u32 ret;
+-
+-	asm("ldr %" __W "0, %1" : "=r"(ret) : "m"(*(u32 *)addr));
+-	return ret;
+-}
+-
+-void flash_write8(u8 value, void *addr)
+-{
+-	asm("strb %" __W "1, %0" : "=m"(*(u8 *)addr) : "r"(value));
+-}
+-
+-void flash_write16(u16 value, void *addr)
+-{
+-	asm("strh %" __W "1, %0" : "=m"(*(u16 *)addr) : "r"(value));
+-}
+-
+-void flash_write32(u32 value, void *addr)
+-{
+-	asm("str %" __W "1, %0" : "=m"(*(u32 *)addr) : "r"(value));
+-}
++struct mm_region *mem_map=regions;
++int dram_init(void) { gd->ram_size=0x20000000; return 0; }
++int board_late_init(void) { return 0; }
++void reset_cpu(void) { for (;;) asm volatile("wfe"); }
++void enable_caches(void) { icache_enable(); dcache_enable(); }
++
++/* LK retains a 1080 x 2160 packed BGR splash on Vince. Keep cursor in
++ * the reserved buffer beyond scanout so relocation preserves position. */
++#define FB ((volatile u8 *)0x90001000UL)
++#define CUR ((volatile u32 *)0x90700000UL)
++static int start_console(struct udevice *dev)
++{
++ if (!(gd->flags & GD_FLG_RELOC)) {
++  memset((void *)FB, 0, 3240*2160);
++  CUR[0]=CUR[1]=CUR[2]=0;
++ }
++ return 0;
++}
++static int put(struct udevice *dev, const char c)
++{
++ unsigned int x=CUR[0], y=CUR[1];
++ if (c==27) { CUR[2]=1; return 0; }
++ if (CUR[2]) { if (CUR[2]==1 && c==91) CUR[2]=2; else if (CUR[2]==1 || c>=64) CUR[2]=0; return 0; }
++ if (c=='\r') x=0;
++ else if (c=='\n') { x=0; y++; }
++ else if ((u8)c>=32) {
++  for (int j=0;j<32;j++) {
++   u8 row=video_fontdata_8x16[(u8)c*16+j/2];
++   volatile u8 *p=FB+(16+y*32+j)*3240+(20+x*16)*3;
++   for(int i=0;i<16;i++) {
++    int on=row & (128>>(i/2));
++    *p++=on?255:0; *p++=on?245:0; *p++=on?175:0;
++   }
++  }
++  if (++x>=65) { x=0; y++; }
++ }
++ CUR[0]=x; CUR[1]=y%66;
++ return 0;
++}
++static int get(struct udevice *d) { return -EAGAIN; }
++static int pending(struct udevice *d, bool input) { return 0; }
++static int baud(struct udevice *d, int b) { return 0; }
++static const struct dm_serial_ops ops={.putc=put,.getc=get,.pending=pending,.setbrg=baud};
++static const struct udevice_id ids[]={ {.compatible="vince,splash-console"},{} };
++U_BOOT_DRIVER(vince_serial)={.name="vince_serial",.id=UCLASS_SERIAL,.of_match=ids,
++ .probe=start_console,.ops=&ops,.flags=DM_FLAG_PRE_RELOC};
+diff --git a/board/emulation/qemu-arm/qemu-arm.env b/board/emulation/qemu-arm/qemu-arm.env
+index fb4adef2..3657125d 100644
+--- a/board/emulation/qemu-arm/qemu-arm.env
++++ b/board/emulation/qemu-arm/qemu-arm.env
+@@ -7,7 +7,6 @@ stdout=serial,vidconsole
+ stderr=serial,vidconsole
+ fdt_high=0xffffffff
+ initrd_high=0xffffffff
+-fdt_addr=0x40000000
+ scriptaddr=0x40200000
+ pxefile_addr_r=0x40300000
+ kernel_addr_r=0x40400000
+diff --git a/configs/vince_efi_defconfig b/configs/vince_efi_defconfig
+new file mode 100644
+index 00000000..30cf1ee9
+--- /dev/null
++++ b/configs/vince_efi_defconfig
+@@ -0,0 +1,41 @@
++CONFIG_ARM=y
++CONFIG_ARCH_QEMU=y
++CONFIG_TEXT_BASE=0x41000000
++CONFIG_CUSTOM_SYS_INIT_SP_ADDR=0x40800000
++CONFIG_SYS_LOAD_ADDR=0x44000000
++CONFIG_SYS_MALLOC_LEN=0x1000000
++CONFIG_DEFAULT_DEVICE_TREE="vince-efi"
++# CONFIG_OF_HAS_PRIOR_STAGE is not set
++CONFIG_OF_SEPARATE=y
++# CONFIG_DISPLAY_CPUINFO is not set
++# CONFIG_BOARD_INIT is not set
++# CONFIG_NET is not set
++# CONFIG_MMC is not set
++# CONFIG_BOOTSTD is not set
++# CONFIG_SYS_MTDPARTS_RUNTIME is not set
++# CONFIG_SET_DFU_ALT_INFO is not set
++CONFIG_ENV_IS_NOWHERE=y
++CONFIG_EFI_LOADER=y
++CONFIG_CMD_BOOTEFI=y
++CONFIG_CMD_BOOTEFI_HELLO=y
++CONFIG_BOOTDELAY=-2
++CONFIG_USE_BOOTCOMMAND=y
++CONFIG_BOOTCOMMAND="echo Vince EFI v2; if bootefi hello ${fdtcontroladdr}; then echo ARM64 EFI PASS; else echo ARM64 EFI FAIL; fi"
++# CONFIG_TOOLS_MKEFICAPSULE is not set
++# CONFIG_TOOLS_MKFWUMDATA is not set
++# CONFIG_USB is not set
++# CONFIG_VIDEO is not set
++# CONFIG_VIRTIO is not set
++# CONFIG_PRE_CONSOLE_BUFFER is not set
++# CONFIG_SYS_CONSOLE_IS_IN_ENV is not set
++# CONFIG_CMD_USB is not set
++# CONFIG_OF_BOARD is not set
++# CONFIG_OF_OMIT_DTB is not set
++# CONFIG_CMD_NET is not set
++CONFIG_BLOBLIST_SIZE_RELOC=0x10000
++CONFIG_HUSH_PARSER=y
++# CONFIG_GENERATE_SMBIOS_TABLE is not set
++# CONFIG_SMBIOS is not set
++# CONFIG_QFW_SMBIOS is not set
++# CONFIG_CMD_QFW is not set
++# CONFIG_QFW is not set
+diff --git a/mkprobe b/mkprobe
+new file mode 100644
+index 00000000..ae92b004
+--- /dev/null
++++ b/mkprobe
+@@ -0,0 +1,3 @@
++set -e
++aarch64-linux-gnu-as probe.S -o probe.o
++aarch64-linux-gnu-objcopy -O binary -j .text probe.o probe.bin
+diff --git a/probe.S b/probe.S
+new file mode 100644
+index 00000000..164f99c6
+--- /dev/null
++++ b/probe.S
+@@ -0,0 +1,37 @@
++.section .text
++.global _start
++_start:
++ b entry
++ .long 0
++ .quad 0x80000
++ .quad end-_start
++ .quad 0xa
++ .quad 0,0,0
++ .long 0x644d5241,0
++entry:
++ msr daifset,#15
++ adr x0,uboot
++ mov x1,#0x41000000
++ mov x5,x1
++ adr x2,end
++1: ldp x3,x4,[x0],#16
++ stp x3,x4,[x1],#16
++ dc cvau,x5
++ add x5,x5,#16
++ cmp x0,x2
++ b.lo 1b
++ dsb sy
++ ic iallu
++ dsb sy
++ isb
++ mov x0,xzr
++ mov x1,xzr
++ mov x2,xzr
++ mov x3,xzr
++ mov x4,#0x41000000
++ br x4
++.balign 64
++uboot:
++ .incbin "u-boot.bin"
++.balign 16
++end:
