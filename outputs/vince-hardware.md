@@ -21,6 +21,6 @@ v21 checks EL1 write translation against the intended PA for all 16 pages before
 
 ## v22 ? Windows boot logo on Vince
 
-Fastboot accepted the temporary RAM image. The owner reported the Windows logo on the handset. The firmware now registers a memory device path for the linear GOP handle, matching the working virtual board. The virtual runtime indicators separate GetVariable (magenta, fifth), GetTime (yellow, sixth) and ResetSystem (red, seventh). These changes were tested together, so the specific cause of the new logo has not been isolated.
+Fastboot accepted the temporary RAM image. The owner reported the Windows logo followed by diagnostic text alongside a spinner on the handset. The EFI diagnostics write to the shared framebuffer and may remain until Windows redraws that region. The firmware now registers a memory device path for the linear GOP handle, matching the working virtual board. The virtual runtime indicators separate GetVariable (magenta, fifth), GetTime (yellow, sixth) and ResetSystem (red, seventh). These changes were tested together, so the specific cause of the new logo has not been isolated.
 
 The separate QEMU v22 overlay showed the magenta GetVariable marker and reached the Windows Setup language dialog. The physical logo alone does not establish that the kernel or Setup is running on Vince.

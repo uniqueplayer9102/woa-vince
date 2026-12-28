@@ -16,7 +16,7 @@ Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed o
 | v19 | RGB0 switched from packed BGR to 1080 ? 2160 XRGB8888 at 0x90800000, 4320 bytes per row. |
 | v20 | The diagnostic itself stalled in QEMU on a physical framebuffer write. Avoid this build. |
 | v21 | Translation checks and a virtual framebuffer address let the runtime markers progress through magenta. |
-| v22 | Added an EFI memory device path to the linear graphics handle. The owner saw the Windows logo on Vince. |
+| v22 | Added an EFI memory device path to the linear graphics handle. The owner saw the Windows boot logo and spinner alongside the EFI diagnostics on Vince. |
 
 On v22 the first four positions are unchanged. Magenta in position five indicates GetVariable, yellow in six indicates GetTime and red in seven indicates ResetSystem. Windows can repaint the whole screen.
 
