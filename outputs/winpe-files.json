@@ -1,0 +1,206 @@
+{
+  "boot/boot.sdi": {
+    "bytes": 3170304,
+    "sha256": "cd2c00ce027687ce4a8bdc967f26a8ab82f651c9becd703658ba282ec49702bd"
+  },
+  "boot/fonts/chs_boot.ttf": {
+    "bytes": 3694080,
+    "sha256": "13e470ab455716e87e0c7a89a8605a33d8dadc245f445141b3d9869da87feb20"
+  },
+  "boot/fonts/cht_boot.ttf": {
+    "bytes": 3876772,
+    "sha256": "713ea9cdf88a141b9f5fe983afe7296ff60749f934663d5a2b62cb49aaf7be12"
+  },
+  "boot/fonts/jpn_boot.ttf": {
+    "bytes": 1984228,
+    "sha256": "f2d36224161e8a1772208473c4310b2897f2b25af7733174afadf61773870f95"
+  },
+  "boot/fonts/kor_boot.ttf": {
+    "bytes": 2371360,
+    "sha256": "295a115432230017ac2e7e892da1594f58fb3af04b217e4d0aa4ed948afe9471"
+  },
+  "boot/fonts/malgun_boot.ttf": {
+    "bytes": 178400,
+    "sha256": "c21592992c7f374abc6218206bbda65afd98c5ff9322c2296da24c7cffd72d9c"
+  },
+  "boot/fonts/malgun_console.ttf": {
+    "bytes": 81412,
+    "sha256": "c1e77b387320b56b72b32bfb74719c07f28da2dd8407f45cccc50c2a26ba9e02"
+  },
+  "boot/fonts/malgunn_boot.ttf": {
+    "bytes": 175944,
+    "sha256": "58dd74fb3ba9d0b4e7ae3f5e42289a59f77628bcbe0bf1ed722794a707ba99c5"
+  },
+  "boot/fonts/meiryo_boot.ttf": {
+    "bytes": 144736,
+    "sha256": "542e9827666e0ffd0a42b934bda65025635dfd3e6b689a9f0530679f8dabeed6"
+  },
+  "boot/fonts/meiryo_console.ttf": {
+    "bytes": 90600,
+    "sha256": "1375b4d85bbca1b20987004c3b4d6ca159f8008ac049ca6a1d14006d4e89bbf7"
+  },
+  "boot/fonts/meiryon_boot.ttf": {
+    "bytes": 143072,
+    "sha256": "96a248044009c664909ec944bb0d0079a088269394b14a12516d4a648506aaab"
+  },
+  "boot/fonts/msjh_boot.ttf": {
+    "bytes": 161416,
+    "sha256": "761ade9653c0c814a95893bb00daa2935ae5ed717b2c798ac9ca5205cee49332"
+  },
+  "boot/fonts/msjh_console.ttf": {
+    "bytes": 202808,
+    "sha256": "8d753e0b32d05060d5f65bc6debe502de1d658ac7645704061a2d2d5529ba6d4"
+  },
+  "boot/fonts/msjhn_boot.ttf": {
+    "bytes": 159388,
+    "sha256": "af3d41967979f7f54c7fce038e07e830d3673d89bea4883e02f3254ec7189cce"
+  },
+  "boot/fonts/msyh_boot.ttf": {
+    "bytes": 157576,
+    "sha256": "cf0302ddc22fecb5188a21a925e54cea4ae13f56a280ab6fd782db9f3682ee67"
+  },
+  "boot/fonts/msyh_console.ttf": {
+    "bytes": 96504,
+    "sha256": "561007583b37ef03c930d6d38a7d7cf91225fe0f4a9f92dbe4509785b4b378ae"
+  },
+  "boot/fonts/msyhn_boot.ttf": {
+    "bytes": 155740,
+    "sha256": "ad022d7317cf6ac8fc8a9a86f777a62da396b513aa2577a6233dbc6a66492a59"
+  },
+  "boot/fonts/segmono_boot.ttf": {
+    "bytes": 43836,
+    "sha256": "6b724e470e125b5c622cd6ba950cafed16dcd42796930c930320ff3cf807cf4f"
+  },
+  "boot/fonts/segoe_slboot.ttf": {
+    "bytes": 85156,
+    "sha256": "7efa071273d63913839333050a2b9842e4b4a268b50219f2c2847071efcda673"
+  },
+  "boot/fonts/segoen_slboot.ttf": {
+    "bytes": 84840,
+    "sha256": "b1ee933a85278a7bf0cd5c0fc19dbb145223c8f3a3e8a999dba7a269f1c246cc"
+  },
+  "boot/fonts/wgl4_boot.ttf": {
+    "bytes": 47452,
+    "sha256": "9ab081731e46db6cf1248669db7d6b09e9178b61b552a6a2287ca4202c83da2b"
+  },
+  "boot/resources/bootres.dll": {
+    "bytes": 92688,
+    "sha256": "7e5e3bc0e12e32d902acd1bf50e3a53bff5aea22fbf073618312065cffae38d1"
+  },
+  "efi/boot/bootaa64.efi": {
+    "bytes": 1538360,
+    "sha256": "619a827fbcab4c1ed764aac0e10895afffa2f44bad3189d063781d777c8c2a1b"
+  },
+  "efi/microsoft/boot/bcd": {
+    "bytes": 16384,
+    "sha256": "5e0f697b6dc3682dfa1a91fe549efe74fa8b444e0caf3a90fb1703e0983a2124"
+  },
+  "efi/microsoft/boot/cdboot.efi": {
+    "bytes": 1140024,
+    "sha256": "cfd0acd50ac3648b73bdd3d756d0f138db65c5427ad4afe884c0ba61f2176713"
+  },
+  "efi/microsoft/boot/cdboot_noprompt.efi": {
+    "bytes": 1140024,
+    "sha256": "e9645c724d149014bee971f4ef750cad5a0fa5c15b3eeddf9bb1b99a0711a0ee"
+  },
+  "efi/microsoft/boot/efisys.bin": {
+    "bytes": 1720320,
+    "sha256": "4860b997d83f325fe8259744a501903ad648f55fd856552f81c33a531ed51e08"
+  },
+  "efi/microsoft/boot/efisys_noprompt.bin": {
+    "bytes": 1720320,
+    "sha256": "68549cc9c5f70221f7d686439ab5fe1ea29f219a15f5f6c78de316643a99ae8f"
+  },
+  "efi/microsoft/boot/fonts/chs_boot.ttf": {
+    "bytes": 3694080,
+    "sha256": "13e470ab455716e87e0c7a89a8605a33d8dadc245f445141b3d9869da87feb20"
+  },
+  "efi/microsoft/boot/fonts/cht_boot.ttf": {
+    "bytes": 3876772,
+    "sha256": "713ea9cdf88a141b9f5fe983afe7296ff60749f934663d5a2b62cb49aaf7be12"
+  },
+  "efi/microsoft/boot/fonts/jpn_boot.ttf": {
+    "bytes": 1984228,
+    "sha256": "f2d36224161e8a1772208473c4310b2897f2b25af7733174afadf61773870f95"
+  },
+  "efi/microsoft/boot/fonts/kor_boot.ttf": {
+    "bytes": 2371360,
+    "sha256": "295a115432230017ac2e7e892da1594f58fb3af04b217e4d0aa4ed948afe9471"
+  },
+  "efi/microsoft/boot/fonts/malgun_boot.ttf": {
+    "bytes": 178400,
+    "sha256": "c21592992c7f374abc6218206bbda65afd98c5ff9322c2296da24c7cffd72d9c"
+  },
+  "efi/microsoft/boot/fonts/malgun_console.ttf": {
+    "bytes": 81412,
+    "sha256": "c1e77b387320b56b72b32bfb74719c07f28da2dd8407f45cccc50c2a26ba9e02"
+  },
+  "efi/microsoft/boot/fonts/malgunn_boot.ttf": {
+    "bytes": 175944,
+    "sha256": "58dd74fb3ba9d0b4e7ae3f5e42289a59f77628bcbe0bf1ed722794a707ba99c5"
+  },
+  "efi/microsoft/boot/fonts/meiryo_boot.ttf": {
+    "bytes": 144736,
+    "sha256": "542e9827666e0ffd0a42b934bda65025635dfd3e6b689a9f0530679f8dabeed6"
+  },
+  "efi/microsoft/boot/fonts/meiryo_console.ttf": {
+    "bytes": 90600,
+    "sha256": "1375b4d85bbca1b20987004c3b4d6ca159f8008ac049ca6a1d14006d4e89bbf7"
+  },
+  "efi/microsoft/boot/fonts/meiryon_boot.ttf": {
+    "bytes": 143072,
+    "sha256": "96a248044009c664909ec944bb0d0079a088269394b14a12516d4a648506aaab"
+  },
+  "efi/microsoft/boot/fonts/msjh_boot.ttf": {
+    "bytes": 161416,
+    "sha256": "761ade9653c0c814a95893bb00daa2935ae5ed717b2c798ac9ca5205cee49332"
+  },
+  "efi/microsoft/boot/fonts/msjh_console.ttf": {
+    "bytes": 202808,
+    "sha256": "8d753e0b32d05060d5f65bc6debe502de1d658ac7645704061a2d2d5529ba6d4"
+  },
+  "efi/microsoft/boot/fonts/msjhn_boot.ttf": {
+    "bytes": 159388,
+    "sha256": "af3d41967979f7f54c7fce038e07e830d3673d89bea4883e02f3254ec7189cce"
+  },
+  "efi/microsoft/boot/fonts/msyh_boot.ttf": {
+    "bytes": 157576,
+    "sha256": "cf0302ddc22fecb5188a21a925e54cea4ae13f56a280ab6fd782db9f3682ee67"
+  },
+  "efi/microsoft/boot/fonts/msyh_console.ttf": {
+    "bytes": 96504,
+    "sha256": "561007583b37ef03c930d6d38a7d7cf91225fe0f4a9f92dbe4509785b4b378ae"
+  },
+  "efi/microsoft/boot/fonts/msyhn_boot.ttf": {
+    "bytes": 155740,
+    "sha256": "ad022d7317cf6ac8fc8a9a86f777a62da396b513aa2577a6233dbc6a66492a59"
+  },
+  "efi/microsoft/boot/fonts/segmono_boot.ttf": {
+    "bytes": 43836,
+    "sha256": "6b724e470e125b5c622cd6ba950cafed16dcd42796930c930320ff3cf807cf4f"
+  },
+  "efi/microsoft/boot/fonts/segoe_slboot.ttf": {
+    "bytes": 85156,
+    "sha256": "7efa071273d63913839333050a2b9842e4b4a268b50219f2c2847071efcda673"
+  },
+  "efi/microsoft/boot/fonts/segoen_slboot.ttf": {
+    "bytes": 84840,
+    "sha256": "b1ee933a85278a7bf0cd5c0fc19dbb145223c8f3a3e8a999dba7a269f1c246cc"
+  },
+  "efi/microsoft/boot/fonts/wgl4_boot.ttf": {
+    "bytes": 47452,
+    "sha256": "9ab081731e46db6cf1248669db7d6b09e9178b61b552a6a2287ca4202c83da2b"
+  },
+  "efi/microsoft/boot/resources/bootres.dll": {
+    "bytes": 92472,
+    "sha256": "8655fd4844d32f7772a749732a7a5b359858ad7200e33e97512efffd017f5fb0"
+  },
+  "efi/microsoft/boot/winsipolicy.p7b": {
+    "bytes": 9796,
+    "sha256": "5a64e02186231b2bab79940dffddfd7a34ebf83c8939c60464512932147d9111"
+  },
+  "sources/boot.wim": {
+    "bytes": 540702434,
+    "sha256": "a51ad369beb98b5559be9b6fcfa828429a9c74d0c808da7f0e239511cc3ea2b8"
+  }
+}

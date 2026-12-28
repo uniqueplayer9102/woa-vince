@@ -1,0 +1,16 @@
+ARM64 native image candidate at 0x41910000, size 0x143d000, nearby ntkrnlmp.pdb
+Possible process objects, common ImageFileName offset 0x560
+Inferred PID offset 0x3f8, adjacent kernel list links present
+  0x7c461080  PID     4  System
+  0x41b02080  PID   296  csrss.exe
+  0x7990e180  PID   372  csrss.exe
+  0x42d3a080  PID   452  lsass.exe
+  0x42d38080  PID   444  services.exe
+  0x7eb61080  PID   220  smss.exe
+  0x40c32200  PID   656  svchost.exe
+  0x781ea100  PID   620  svchost.exe
+  0x78f33080  PID   816  svchost.exe
+  0x42d0b080  PID   360  wininit.exe
+  0x40edd080  PID   420  winlogon.exe
+  0x76871080  PID   724  winpeshl.exe
+Snapshot evidence alone cannot establish a responsive Windows desktop.
