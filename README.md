@@ -20,6 +20,7 @@ Experimental ARM64 U-Boot EFI port for the Snapdragon 625 (MSM8953). Developed o
 | v23 | Single-finger drawing worked in U-Boot on the Synaptics panel. |
 | v24 | [WinPE pointer bridge](touch/windows/README.md) polled a simulated release in QEMU. On the handset the diagnostic strip tracked presses and releases while Setup displayed its startup message. |
 | v25 | Starting `X:\setup.exe` restored the language dialog in QEMU. Single-finger input worked in Windows Setup on the handset. |
+| v26 | Experimental aligned eMMC FIFO reads and a [performance panel](touch/windows/README.md) with adjustable touch timing. QEMU verified Setup, dragging and switching modes. |
 
 On v22 the first four positions are unchanged. Magenta in position five indicates GetVariable, yellow in six indicates GetTime and red in seven indicates ResetSystem. Windows can repaint the whole screen.
 

@@ -1,4 +1,4 @@
-"""Update the two sampled WIM checks in a patched v25 U-Boot tree."""
+"""Update the two sampled WIM checks in a patched v26 U-Boot tree."""
 import hashlib
 from pathlib import Path
 import re
