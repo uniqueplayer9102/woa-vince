@@ -42,11 +42,12 @@ static U panel(void *unused)
 	(void)unused;
 	H font=CreateFontW(-32,0,0,0,500,0,0,0,1,0,0,4,0,L"Segoe UI");
 	H stats=row(font,40,1820,1000,L"Vince   /   Measuring CPU and memory");
+	H gaps=row(font,40,1730,1000,L"Measuring poll intervals");
 	H rate=row(font,40,1910,1000,L"Measuring touch");
 	H mode=row(font,40,2000,680,L"Touch timing: Adaptive");
 	H hide=row(font,724,2000,316,L"Hide stats");
-	P oldi=0,oldk=0,oldu=0,last=0,previous=0;
-	U count=0,hidden=0;
+	P oldi=0,oldk=0,oldu=0,last=0;
+	U hidden=0;
 	Message msg;
 	QueryPerformanceCounter(&last);
 	if (!SetTimer(0,0,1000,0)) return 1;
@@ -60,9 +61,20 @@ static U panel(void *unused)
 		if (msg.id==0x202 && msg.hwnd==hide) {
 			hidden=!hidden;
 			ShowWindow(stats,hidden ? 0 : 4);
+			ShowWindow(gaps,hidden ? 0 : 4);
 			ShowWindow(rate,hidden ? 0 : 4);
 			ShowWindow(mode,hidden ? 0 : 4);
 			SetWindowTextW(hide,hidden ? L"Show stats" : L"Hide stats");
+		}
+		if (msg.id==0x202 && (msg.hwnd==mode || msg.hwnd==hide)) {
+			AcquireSRWLockExclusive(&lock);
+			reset_window(&window,0);
+			QueryPerformanceCounter(&last);
+			ReleaseSRWLockExclusive(&lock);
+			oldk=0;
+			SetWindowTextW(gaps,L"Measuring poll intervals");
+			SetWindowTextW(rate,L"Measuring touch");
+			continue;
 		}
 		if (msg.id!=0x113 || hidden) continue; // WM_TIMER
 		unsigned short buf[192],*p=buf;
@@ -81,24 +93,40 @@ static U panel(void *unused)
 		}
 		if (GlobalMemoryStatusEx(&mem)) {
 			p=number(p,mem.available>>20);
-			p=label(p,L" MiB available");
+			p=label(p,L" / ");
+			p=number(p,mem.total>>20);
+			p=label(p,L" MiB available / total");
 		}
 		*p=0;
 		SetWindowTextW(stats,buf);
+		AcquireSRWLockExclusive(&lock);
 		QueryPerformanceCounter(&now);
-		U samples=__atomic_load_n(&polls,__ATOMIC_RELAXED);
-		P cost=__atomic_load_n(&spent,__ATOMIC_RELAXED);
-		if (frequency && now>last && samples!=count) {
-			p=number(buf,(samples-count)*frequency/(now-last));
+		Timing t=window;
+		reset_window(&window,1);
+		ReleaseSRWLockExclusive(&lock);
+		if (frequency && t.gaps) {
+			P mean=t.intervals*10000/frequency/t.gaps;
+			p=label(buf,L"Poll interval     ");
+			p=number(p,mean/10);
+			*p++='.';
+			p=number(p,mean%10);
+			p=label(p,L" ms mean     ");
+			p=number(p,(t.longest*1000+frequency/2)/frequency);
+			p=label(p,L" ms max");
+			*p=0;
+			SetWindowTextW(gaps,buf);
+		} else SetWindowTextW(gaps,L"Waiting for two polls");
+		if (frequency && now>last && t.samples) {
+			p=number(buf,t.samples*frequency/(now-last));
 			p=label(p,L" polls/s     ");
-			p=number(p,(cost-previous)*1000000/frequency/(samples-count));
+			p=number(p,t.cost*1000000/frequency/t.samples);
 			p=label(p,L" us/poll     ");
-			p=number(p,(cost-previous)*1000/(now-last));
+			p=number(p,t.cost*1000/(now-last));
 			p=label(p,L" ms/s in firmware calls");
 			*p=0;
 			SetWindowTextW(rate,buf);
-		}
-		last=now; count=samples; previous=cost;
+		} else SetWindowTextW(rate,L"No samples");
+		last=now;
 	}
 	return 0;
 }

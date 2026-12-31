@@ -13,7 +13,7 @@ lib() {
 }
 lib kernel32 ExitProcess CloseHandle GetLastError Sleep GetFirmwareEnvironmentVariableW \
 	CreateThread QueryPerformanceCounter QueryPerformanceFrequency GetSystemTimes \
-	GetActiveProcessorCount GlobalMemoryStatusEx
+	GetActiveProcessorCount GlobalMemoryStatusEx AcquireSRWLockExclusive ReleaseSRWLockExclusive
 lib user32 SendInput CreateWindowExW SetWindowTextW GetMessageW DispatchMessageW \
 	SetTimer ShowWindow SendMessageW
 lib gdi32 CreateFontW

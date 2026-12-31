@@ -1,0 +1,9 @@
+LK reference commit 97e15454b9aac5b48ba8bc106db66035c14106c9
+ID  Array  Resource        Instance  Enable  Microvolts  Load mA
+ 1  ldo3   LDOA_RES_TYPE          3       1      925000       17
+ 2  ldo6   LDOA_RES_TYPE          6       1     1800000      100
+ 3  smps3  SMPS_RES_TYPE          3       1     1225000       19
+All nine visible GPU37 values match the LK display regulator table.
+The generic table also supports LDO17, absent from the handset capture.
+Reference provenance does not identify the handset bootloader binary.
+Neither this table nor channel close provides an SMPA2 baseline.

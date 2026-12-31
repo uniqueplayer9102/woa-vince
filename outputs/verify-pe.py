@@ -29,6 +29,8 @@ def process_groups(data, base):
                 continue
             for off in range(0x180 + ((base + pos) % 16), min(0x980, pos + 1), 16):
                 start = pos - off
+                if start < 0 or start + 24 > len(data):
+                    continue
                 if data[start] != 3 or data[start + 1] != 0:
                     continue
                 fwd, back = struct.unpack_from('<QQ', data, start + 8)
@@ -42,7 +44,10 @@ def pid_offset(data, base, offset, entries):
     for rel in range(0x100, offset - 23, 8):
         found = set()
         for name, addr in entries:
-            pid, nxt, prev = struct.unpack_from('<QQQ', data, addr - base + rel)
+            at = addr - base + rel
+            if at < 0 or at + 24 > len(data):
+                continue
+            pid, nxt, prev = struct.unpack_from('<QQQ', data, at)
             if (0 < pid < 2**32 and pid % 4 == 0 and kernel_ptr(nxt)
                     and kernel_ptr(prev) and (pid == 4) == (name == 'System')):
                 found.add((name, pid))
@@ -61,6 +66,8 @@ def kernel_images(data, base):
         if data[p:p + 6] != b'PE\0\0\x64\xaa':
             continue
         opt = p + 24
+        if opt + 72 > len(data):
+            continue
         if data[opt:opt + 2] != b'\x0b\x02':
             continue
         size = struct.unpack_from('<I', data, opt + 56)[0]
@@ -91,7 +98,9 @@ def main():
             if rel:
                 print(f'Inferred PID offset {rel:#x}, adjacent kernel list links present')
             for name, addr in sorted(entries):
-                pid = struct.unpack_from('<Q', data, addr - args.base + rel)[0] if rel else None
+                rel_at = addr - args.base + rel if rel else None
+                pid = (struct.unpack_from('<Q', data, rel_at)[0]
+                       if rel_at is not None and 0 <= rel_at <= len(data) - 8 else None)
                 print(f'  {addr:#x}  PID {pid or "?"!s:>5}  {name}')
         if not groups or len({n for n, _ in groups[0][1]}) < 3:
             print('No consistent process cluster detected. Result inconclusive.')

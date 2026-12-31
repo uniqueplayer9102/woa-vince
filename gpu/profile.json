@@ -1,0 +1,40 @@
+{
+  "model": "Adreno 506",
+  "chip_id": "0x05000600",
+  "gpu": {
+    "base": "0x1c00000",
+    "bytes": 262144
+  },
+  "smmu": {
+    "base": "0x1c40000",
+    "bytes": 65536
+  },
+  "interrupt_cells": [
+    0,
+    33,
+    0
+  ],
+  "clocks": [
+    "core_clk",
+    "iface_clk",
+    "mem_iface_clk",
+    "alt_mem_iface_clk",
+    "rbbmtimer_clk",
+    "alwayson_clk"
+  ],
+  "supplies": [
+    "vddcx",
+    "vdd"
+  ],
+  "dt_power_levels_hz": {
+    "0": 650000000,
+    "1": 560000000,
+    "2": 510000000,
+    "3": 400000000,
+    "4": 320000000,
+    "5": 216000000,
+    "6": 133300000,
+    "7": 19200000
+  },
+  "dt_initial_hz": 320000000
+}

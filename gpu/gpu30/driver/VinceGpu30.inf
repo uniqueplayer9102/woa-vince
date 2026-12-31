@@ -1,0 +1,51 @@
+; SPDX-License-Identifier: MIT
+[Version]
+Signature="$WINDOWS NT$"
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%Provider%
+DriverVer=01/01/2025,0.0.30.0
+CatalogFile=VinceGpu30.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Models,NTarm64.10.0...19041
+
+[Models.NTarm64.10.0...19041]
+%Description%=Probe,ACPI\VNC0506
+
+[SourceDisksNames]
+1=%Disk%
+
+[SourceDisksFiles]
+VinceGpu30.sys=1
+
+[DestinationDirs]
+DriverFiles=13
+
+[DriverFiles]
+VinceGpu30.sys
+
+[Probe.NT]
+CopyFiles=DriverFiles
+
+[Probe.NT.Services]
+AddService=VinceGpu30,0x00000002,Service
+
+[Service]
+DisplayName=%Description%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\VinceGpu30.sys
+
+[Probe.NT.Wdf]
+KmdfService=VinceGpu30,Framework
+
+[Framework]
+KmdfLibraryVersion=1.31
+
+[Strings]
+Provider="Vince project"
+Description="Vince GPU30 resource diagnostic"
+Disk="Vince GPU30"

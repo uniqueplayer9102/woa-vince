@@ -11,3 +11,8 @@ done
 cp outputs/acpi17/{test.c,vince-acpi.h,check.py} "$tmp/"
 (cd "$tmp"; cc test.c -o test; ./test > sample.bin; python3 check.py)
 python3 work/test-prepare-winpe.py
+for f in touch/rmi/test.c touch/firmware/test-variable.c touch/firmware/test-qup.c touch/windows/test-timing.c touch/windows/test-touchmap.c; do
+    echo "$f"
+    cc -Wall -Wextra -Werror "$f" -o "$tmp/test"
+    "$tmp/test"
+done

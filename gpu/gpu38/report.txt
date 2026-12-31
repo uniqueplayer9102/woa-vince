@@ -1,0 +1,23 @@
+SMPA2 level set=3 direct supply references
+  /soc/ldo@185f000 vdd-cx-supply
+  /soc/qcom,gcc@1800000 vdd_dig-supply
+  /soc/qcom,lpass@c200000 vdd_cx-supply
+  /soc/qcom,mss@4080000 vdd_cx-supply
+  /soc/qcom,wcnss-wlan@0a000000 qcom,pronto-vddcx-supply
+SMPA2 level-ao set=1 direct supply references
+  none
+SMPA2 floor-level set=3 direct supply references
+  /soc/qcom,rpm-smd/rpm-regulator-smpa2/regulator-cx-cdev regulator-cdev-supply
+
+Vendor / postmarketOS v6.11.1-r0 GPU policy
+MHz     CX levels   DDR peak kB/s      pMOS config peak kB/s
+ 19.2    64/ 48           0/1689600    500000  differs
+133.3    64/ 48     1689600/1689600    500000  differs
+216.0    64/ 64     1689600/3072000    500000  differs
+320.0   128/128     3379200/3379200    500000
+400.0   192/192     6144000/5376000    500000  differs
+510.0   256/256     6758400/6451200    500000  differs
+560.0   320/320     7449600/6758400    500000  differs
+650.0   384/384     7449600/7449600    500000
+
+Static references only. Current AP active/sleep CX votes remain unknown.

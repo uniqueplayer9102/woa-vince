@@ -10,10 +10,13 @@ static __efi_runtime bool touch_match(const u16 *key, const efi_guid_t *vendor)
 	for (unsigned int i = 0; i < sizeof(touch_vendor); i++)
 		if (((const u8 *)vendor)[i] != ((const u8 *)&touch_vendor)[i])
 			return false;
-	for (unsigned int i = 0; i < sizeof(touch_key) / sizeof(u16); i++)
+	/* Stop at our terminator: a shorter key mismatches at its own NUL
+	 * instead of reading past the caller's string. EFI variable names
+	 * are NUL-terminated, so a match requires key[i] == 0 right after. */
+	for (unsigned int i = 0; touch_key[i]; i++)
 		if (key[i] != touch_key[i])
 			return false;
-	return true;
+	return !key[sizeof(touch_key) / sizeof(u16) - 1];
 }
 
 void vince_poll(u32 *status, u32 *x, u32 *y);

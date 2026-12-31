@@ -22,9 +22,13 @@ API int QueryPerformanceCounter(P*);
 API int QueryPerformanceFrequency(P*);
 API H CreateThread(void*,P,U (*)(void*),void*,U,U*);
 
-static P frequency;
-static U adaptive=1, polls;
-static P spent;
+API void AcquireSRWLockExclusive(P*);
+API void ReleaseSRWLockExclusive(P*);
+static P frequency,lock;
+static U adaptive=1;
+#include "touchmap.h"
+#include "timing.h"
+static Timing window;
 #include "panel.h"
 
 static int enable(void)
@@ -49,17 +53,18 @@ void start(void)
 	Input m={0};
 	U down=0, idle=0;
 	for (;;) {
-		U s[4];
+		U s[4]={0};
 		P before,after;
 		QueryPerformanceCounter(&before);
 		U n=GetFirmwareEnvironmentVariableW(L"VinceTouch",
 			L"{74168d18-670d-4d2a-863d-69c403e5a182}",s,sizeof(s));
 		QueryPerformanceCounter(&after);
-		__atomic_fetch_add(&spent,after-before,__ATOMIC_RELAXED);
-		__atomic_fetch_add(&polls,1,__ATOMIC_RELAXED);
-		int active=n==16 && s[0]==1 && s[1]==1 && s[2]<1080 && s[3]<2160;
+		AcquireSRWLockExclusive(&lock);
+		record(&window,before,after);
+		ReleaseSRWLockExclusive(&lock);
+		int active=touch_active(n,s);
 		if (active) {
-			int x=(s[2]*65535+539)/1079, y=(s[3]*65535+1079)/2159;
+			int x=touch_scale(s[2],TOUCH_XMAX), y=touch_scale(s[3],TOUCH_YMAX);
 			if (!down || x!=m.x || y!=m.y) {
 				m.x=x; m.y=y; m.flags=0x8001 | (down ? 0 : 2);
 				if (SendInput(1,&m,sizeof(m))) down=1;
@@ -70,9 +75,7 @@ void start(void)
 		}
 		if (active) idle=0;
 		else if (idle<64) ++idle;
-		U delay=16;
-		if (__atomic_load_n(&adaptive,__ATOMIC_RELAXED))
-			delay=active ? 10 : idle>=64 ? 30 : 16;
+		U delay=touch_delay(__atomic_load_n(&adaptive,__ATOMIC_RELAXED),active,idle);
 		Sleep(n==16 ? delay : 250);
 	}
 }
